@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bloco de Notas</string>
+    <string name="new_note">Nova nota</string>
+    <string name="search_hint">Pesquisar notas</string>
+    <string name="clear_search">Limpar pesquisa</string>
+    <string name="empty_title">Nenhuma nota ainda</string>
+    <string name="empty_body">Toque em “Nova nota” para começar.</string>
+    <string name="no_results">Nada encontrado para “%1$s”</string>
+    <string name="untitled">Sem título</string>
+    <string name="pinned">Fixada</string>
+    <string name="pin">Fixar</string>
+    <string name="unpin">Desafixar</string>
+    <string name="delete">Excluir</string>
+    <string name="note_deleted">Nota excluída</string>
+    <string name="undo">Desfazer</string>
+    <string name="back">Voltar</string>
+    <string name="share">Compartilhar</string>
+    <string name="title_hint">Título</string>
+    <string name="body_hint">Escreva sua nota…</string>
+    <string name="note_options">Opções da nota</string>
+    <string name="color_none">Sem cor</string>
+    <string name="color_yellow">Amarelo</string>
+    <string name="color_green">Verde</string>
+    <string name="color_blue">Azul</string>
+    <string name="color_pink">Rosa</string>
+    <string name="color_purple">Roxo</string>
+</resources>
