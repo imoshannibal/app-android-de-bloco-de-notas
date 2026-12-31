@@ -79,8 +79,10 @@ class AppTest {
     @Test
     fun excluirNoEditorPodeSerDesfeito() {
         newNote("Ideia", "Importante")
-        rule.onNodeWithContentDescription("Excluir").performClick()
-        waitText("Nota excluída")
+        rule.onNodeWithContentDescription("Mais opções").performClick()
+        waitText("Excluir")
+        rule.onNodeWithText("Excluir").performClick()
+        waitText("Nota movida para a lixeira")
         waitStored { it.isEmpty() }
         rule.onNodeWithText("Desfazer").performClick()
         waitStored { notes -> notes.singleOrNull()?.body == "Importante" }

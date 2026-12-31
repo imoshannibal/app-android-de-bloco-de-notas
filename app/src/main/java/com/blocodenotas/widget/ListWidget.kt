@@ -19,15 +19,22 @@ import kotlinx.coroutines.runBlocking
 
 /** Widget com a lista de notas e um botão para criar outra. */
 class ListWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        ids.forEach { manager.updateAppWidget(it, views(context)) }
-        manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
-    }
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
+        update(context, manager, ids)
 
     companion object {
+        fun update(context: Context, manager: AppWidgetManager, ids: IntArray) {
+            manager.updateAppWidget(ids, views(context))
+            manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
+        }
+
         fun views(context: Context) = RemoteViews(context.packageName, R.layout.widget_list).apply {
             setRemoteAdapter(R.id.widget_list, Intent(context, ListWidgetService::class.java))
             setEmptyView(R.id.widget_list, R.id.widget_empty)
+            // Bloqueado, o adaptador não devolve notas e este texto aparece no lugar delas.
+            val locked = (context.applicationContext as NotesApp).lock.enabled.value
+            setTextViewText(R.id.widget_empty, context.getString(if (locked) R.string.notes_locked else R.string.empty_title))
+            setOnClickPendingIntent(R.id.widget_empty, openApp(context))
             setOnClickPendingIntent(R.id.widget_title, openApp(context))
             setOnClickPendingIntent(R.id.widget_add, openNote(context, 0L))
             setPendingIntentTemplate(R.id.widget_list, itemTemplate(context))
@@ -56,8 +63,9 @@ class ListWidgetFactory(private val context: Context) : RemoteViewsService.Remot
 
     /** O sistema chama fora da thread principal, então pode bloquear. */
     override fun onDataSetChanged() {
-        notes = runBlocking { (context.applicationContext as NotesApp).repository.notes.first() }
-            .filterNot { it.isBlank }
+        val app = context.applicationContext as NotesApp
+        notes = if (app.lock.enabled.value) emptyList()
+        else runBlocking { app.repository.notes.first() }.filterNot { it.isBlank }
     }
 
     override fun getViewAt(position: Int): RemoteViews? {

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.tween
@@ -26,12 +25,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.blocodenotas.lock.LockableActivity
 import com.blocodenotas.ui.EditorScreen
 import com.blocodenotas.ui.EditorViewModel
 import com.blocodenotas.ui.NoteListScreen
 import com.blocodenotas.ui.NotesTheme
+import com.blocodenotas.ui.SettingsScreen
+import com.blocodenotas.ui.TrashScreen
 
-class MainActivity : ComponentActivity() {
+class MainActivity : LockableActivity() {
     /** Nota pedida por um widget e ainda não aberta (0 = criar uma nova). */
     private var requestedNote by mutableStateOf<Long?>(null)
 
@@ -81,8 +83,12 @@ private fun NotesNavigation(requestedNote: Long?, onRequestHandled: () -> Unit) 
         composable("list") {
             NoteListScreen(
                 onOpen = { id -> navController.navigate("editor/$id") { launchSingleTop = true } },
+                onTrash = { navController.navigate("trash") { launchSingleTop = true } },
+                onSettings = { navController.navigate("settings") { launchSingleTop = true } },
             )
         }
+        composable("trash") { TrashScreen(onBack = dropUnlessResumed { navController.popBackStack() }) }
+        composable("settings") { SettingsScreen(onBack = dropUnlessResumed { navController.popBackStack() }) }
         composable(
             route = "editor/{${EditorViewModel.NOTE_ID}}",
             arguments = listOf(navArgument(EditorViewModel.NOTE_ID) { type = NavType.LongType }),

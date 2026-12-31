@@ -11,7 +11,6 @@ import android.widget.RemoteViews
 import com.blocodenotas.NotesApp
 import com.blocodenotas.R
 import com.blocodenotas.data.Note
-import com.blocodenotas.data.NoteRepository
 import com.blocodenotas.ui.NoteColor
 import kotlinx.coroutines.launch
 
@@ -44,7 +43,7 @@ class NoteWidget : AppWidgetProvider() {
         val pending: PendingResult? = goAsync()
         repository.scope.launch {
             try {
-                ids.forEach { update(context, manager, it, repository) }
+                ids.forEach { update(context, manager, it) }
             } finally {
                 pending?.finish()
             }
@@ -60,10 +59,15 @@ class NoteWidget : AppWidgetProvider() {
         fun setNoteId(context: Context, widgetId: Int, noteId: Long) =
             prefs(context).edit().putLong(widgetId.toString(), noteId).apply()
 
-        suspend fun update(context: Context, manager: AppWidgetManager, widgetId: Int, repository: NoteRepository) {
+        suspend fun update(context: Context, manager: AppWidgetManager, widgetId: Int) {
             // Sem escolha ainda: a tela de configuração está aberta e desenhará o widget.
             val noteId = noteId(context, widgetId) ?: return
-            val note = repository.get(noteId)
+            val app = context.applicationContext as NotesApp
+            if (app.lock.enabled.value) {
+                manager.updateAppWidget(widgetId, lockedViews(context, noteId))
+                return
+            }
+            val note = app.repository.get(noteId)
             val options = manager.getAppWidgetOptions(widgetId)
             fun views(heightOption: String) = views(context, widgetId, note, options.getInt(heightOption))
             // Convenção do Android: MIN_HEIGHT é a altura deitado; MAX_HEIGHT, em pé.
@@ -72,10 +76,17 @@ class NoteWidget : AppWidgetProvider() {
             manager.updateAppWidget(widgetId, RemoteViews(landscape, portrait))
         }
 
+        private fun lockedViews(context: Context, noteId: Long) =
+            RemoteViews(context.packageName, R.layout.widget_note).apply {
+                setTextViewText(R.id.widget_note_title, context.getString(R.string.notes_locked))
+                setTextViewText(R.id.widget_note_body, context.getString(R.string.widget_locked))
+                setOnClickPendingIntent(android.R.id.background, openNote(context, noteId))
+            }
+
         fun views(context: Context, widgetId: Int, note: Note?, heightDp: Int): RemoteViews =
             RemoteViews(context.packageName, R.layout.widget_note).apply {
                 if (note == null) {
-                    setTextViewText(R.id.widget_note_title, context.getString(R.string.note_deleted))
+                    setTextViewText(R.id.widget_note_title, context.getString(R.string.widget_note_deleted))
                     setTextViewText(R.id.widget_note_body, context.getString(R.string.widget_note_missing))
                     setOnClickPendingIntent(android.R.id.background, chooseAnother(context, widgetId))
                     return@apply
@@ -87,7 +98,7 @@ class NoteWidget : AppWidgetProvider() {
                 } else {
                     setTextViewText(R.id.widget_note_title, note.title.trim())
                 }
-                setTextViewText(R.id.widget_note_body, note.body.trim())
+                setTextViewText(R.id.widget_note_body, note.plainBody)
                 setInt(R.id.widget_note_body, "setMaxLines", lines)
                 setOnClickPendingIntent(android.R.id.background, openNote(context, note.id))
             }

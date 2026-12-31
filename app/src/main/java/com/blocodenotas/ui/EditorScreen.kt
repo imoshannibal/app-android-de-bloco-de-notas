@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -24,7 +25,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,7 +45,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +71,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.blocodenotas.R
 import com.blocodenotas.data.Note
+import com.blocodenotas.data.parseChecklist
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +82,7 @@ fun EditorScreen(
     val context = LocalContext.current
     val bodyFocus = remember { FocusRequester() }
     val note = viewModel.note
+    var choosingReminder by rememberSaveable { mutableStateOf(false) }
 
     // Ao ir para segundo plano o processo pode ser encerrado: grava já.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.save() }
@@ -103,18 +116,36 @@ fun EditorScreen(
                                 stringResource(if (note.pinned) R.string.unpin else R.string.pin),
                             )
                         }
-                        IconButton(onClick = { context.share(note) }, enabled = !note.isBlank) {
-                            Icon(Icons.Default.Share, stringResource(R.string.share))
+                        IconButton(onClick = viewModel::toggleChecklist) {
+                            Icon(
+                                painterResource(R.drawable.ic_checklist),
+                                stringResource(if (note.checklist) R.string.make_text else R.string.make_checklist),
+                            )
                         }
-                        IconButton(onClick = { viewModel.delete(); onBack() }) {
-                            Icon(Icons.Default.Delete, stringResource(R.string.delete))
+                        IconButton(onClick = { choosingReminder = true }, enabled = !note.isBlank) {
+                            Icon(
+                                if (note.reminderAt != 0L) Icons.Default.Notifications else Icons.Outlined.Notifications,
+                                stringResource(R.string.reminder),
+                            )
                         }
+                        EditorMenu(
+                            canShare = !note.isBlank,
+                            onShare = { context.share(note) },
+                            onDelete = { viewModel.delete(); onBack() },
+                        )
                     }
                 },
             )
         },
     ) { padding ->
         if (note == null) return@Scaffold
+        if (choosingReminder) {
+            ReminderDialog(
+                current = note.reminderAt,
+                onSet = { choosingReminder = false; viewModel.setReminder(it) },
+                onDismiss = { choosingReminder = false },
+            )
+        }
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             PlainTextField(
                 value = note.title,
@@ -126,12 +157,17 @@ fun EditorScreen(
                 modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 8.dp, end = 24.dp),
             )
             Text(
-                text = if (note.updatedAt == 0L) stringResource(R.string.new_note) else editedLabel(note.updatedAt),
+                text = if (note.updatedAt == 0L) stringResource(R.string.new_note) else momentLabel(note.updatedAt),
                 modifier = Modifier.padding(start = 24.dp, top = 8.dp, end = 24.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
             )
-            PlainTextField(
+            if (note.reminderAt != 0L) ReminderChip(note.reminderAt, onClick = { choosingReminder = true })
+            if (note.checklist) ChecklistEditor(
+                items = parseChecklist(note.body),
+                onChange = viewModel::setItems,
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(start = 12.dp, top = 12.dp, end = 12.dp),
+            ) else PlainTextField(
                 value = note.body,
                 onValueChange = viewModel::setBody,
                 hint = stringResource(R.string.body_hint),
@@ -152,7 +188,44 @@ fun EditorScreen(
 }
 
 @Composable
-private fun PlainTextField(
+private fun EditorMenu(canShare: Boolean, onShare: () -> Unit, onDelete: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Default.MoreVert, stringResource(R.string.more))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.share)) },
+                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                enabled = canShare,
+                onClick = { open = false; onShare() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.delete)) },
+                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                onClick = { open = false; onDelete() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReminderChip(at: Long, onClick: () -> Unit) {
+    val content = MaterialTheme.colorScheme.onSurface
+    AssistChip(
+        onClick = onClick,
+        label = { Text(momentLabel(at)) },
+        leadingIcon = { Icon(Icons.Default.Notifications, contentDescription = null, Modifier.size(18.dp)) },
+        modifier = Modifier.padding(start = 24.dp, top = 6.dp, end = 24.dp),
+        shape = CircleShape,
+        colors = AssistChipDefaults.assistChipColors(labelColor = content, leadingIconContentColor = content),
+        border = BorderStroke(1.dp, content.copy(alpha = 0.4f)),
+    )
+}
+
+@Composable
+internal fun PlainTextField(
     value: String,
     onValueChange: (String) -> Unit,
     hint: String,
@@ -160,13 +233,14 @@ private fun PlainTextField(
     modifier: Modifier = Modifier,
     imeAction: ImeAction = ImeAction.Default,
     maxLines: Int = Int.MAX_VALUE,
+    alpha: Float = 1f,
 ) {
     val color = MaterialTheme.colorScheme.onSurface
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier,
-        textStyle = textStyle.copy(color = color),
+        textStyle = textStyle.copy(color = color.copy(alpha = alpha)),
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.Sentences,
             imeAction = imeAction,
@@ -225,6 +299,6 @@ private fun Context.share(note: Note) {
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
         .putExtra(Intent.EXTRA_SUBJECT, note.title)
-        .putExtra(Intent.EXTRA_TEXT, listOf(note.title, note.body).filter { it.isNotBlank() }.joinToString("\n\n"))
+        .putExtra(Intent.EXTRA_TEXT, listOf(note.title.trim(), note.plainBody).filter { it.isNotBlank() }.joinToString("\n\n"))
     startActivity(Intent.createChooser(send, null))
 }

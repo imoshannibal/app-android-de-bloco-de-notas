@@ -30,7 +30,7 @@ class NoteListViewModel(private val repository: NoteRepository) : ViewModel() {
     val lastDeleted = repository.lastDeleted
 
     fun togglePin(note: Note) {
-        repository.scope.launch { repository.save(note.copy(pinned = !note.pinned)) }
+        repository.scope.launch { repository.setPinned(note.id, !note.pinned) }
     }
 
     fun delete(note: Note) {

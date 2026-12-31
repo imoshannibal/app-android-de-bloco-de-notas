@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+
+class ImportResult(val added: Int, val skipped: Int)
 
 /**
  * @param scope escopo do processo: gravações feitas ao sair de uma tela
@@ -12,10 +15,11 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class NoteRepository(private val dao: NoteDao, val scope: CoroutineScope) {
     val notes: Flow<List<Note>> = dao.observeAll()
+    val trash: Flow<List<Note>> = dao.observeTrash()
 
     private val _lastDeleted = MutableStateFlow<Note?>(null)
 
-    /** Última nota excluída, enquanto ainda dá para desfazer. */
+    /** Última nota excluída, enquanto o aviso "Desfazer" está na tela. */
     val lastDeleted: StateFlow<Note?> = _lastDeleted.asStateFlow()
 
     suspend fun get(id: Long): Note? = dao.get(id)
@@ -26,19 +30,45 @@ class NoteRepository(private val dao: NoteDao, val scope: CoroutineScope) {
         return if (note.id == 0L) inserted else note.id
     }
 
+    suspend fun setPinned(id: Long, pinned: Boolean) = dao.setPinned(id, pinned)
+
+    /** Move para a lixeira. */
     suspend fun delete(note: Note) {
-        dao.delete(note.id)
+        dao.moveToTrash(note.id, System.currentTimeMillis())
         _lastDeleted.value = note
     }
 
-    suspend fun discard(id: Long) = dao.delete(id)
-
     suspend fun restore(note: Note) {
-        dao.upsert(note)
-        dismissDeleted(note)
+        dao.restore(note.id, System.currentTimeMillis())
+        if (_lastDeleted.value?.id == note.id) _lastDeleted.value = null
     }
 
     fun dismissDeleted(note: Note) {
         _lastDeleted.compareAndSet(note, null)
+    }
+
+    /** Apaga de vez, sem passar pela lixeira. */
+    suspend fun deleteForever(id: Long) = dao.delete(id)
+
+    suspend fun emptyTrash() = dao.purgeTrash(Long.MAX_VALUE)
+
+    suspend fun purgeOldTrash() = dao.purgeTrash(System.currentTimeMillis() - TRASH_DAYS * DAY_MS)
+
+    suspend fun withReminder(): List<Note> = dao.withReminder()
+    suspend fun clearReminder(note: Note) = dao.clearReminder(note.id, note.reminderAt)
+
+    /** Acrescenta as notas do backup, pulando as que já existem com o mesmo conteúdo. */
+    suspend fun import(imported: List<Note>): ImportResult {
+        fun Note.content() = listOf(title, body, checklist)
+        val known = notes.first().mapTo(HashSet()) { it.content() }
+        val new = imported.filter { !it.isBlank && known.add(it.content()) }
+        val now = System.currentTimeMillis()
+        dao.insertAll(new.map { it.copy(id = 0, deletedAt = 0, reminderAt = if (it.reminderAt > now) it.reminderAt else 0) })
+        return ImportResult(new.size, imported.size - new.size)
+    }
+
+    companion object {
+        const val TRASH_DAYS = 30
+        private const val DAY_MS = 86_400_000L
     }
 }

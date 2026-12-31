@@ -3,7 +3,6 @@ package com.blocodenotas.widget
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
@@ -31,12 +30,13 @@ import androidx.lifecycle.lifecycleScope
 import com.blocodenotas.NotesApp
 import com.blocodenotas.R
 import com.blocodenotas.data.Note
+import com.blocodenotas.lock.LockableActivity
 import com.blocodenotas.ui.NotesTheme
 import com.blocodenotas.ui.noteColor
 import kotlinx.coroutines.launch
 
 /** Escolha da nota ao adicionar (ou reconfigurar) o widget "Uma nota". */
-class NoteWidgetConfigActivity : ComponentActivity() {
+class NoteWidgetConfigActivity : LockableActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -56,7 +56,7 @@ class NoteWidgetConfigActivity : ComponentActivity() {
                     lifecycleScope.launch {
                         NoteWidget.setNoteId(this@NoteWidgetConfigActivity, widgetId, note.id)
                         val manager = AppWidgetManager.getInstance(this@NoteWidgetConfigActivity)
-                        NoteWidget.update(applicationContext, manager, widgetId, repository)
+                        NoteWidget.update(applicationContext, manager, widgetId)
                         setResult(RESULT_OK, result)
                         finish()
                     }

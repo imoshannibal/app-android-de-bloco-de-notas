@@ -28,7 +28,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -79,6 +82,8 @@ import com.blocodenotas.data.Note
 @Composable
 fun NoteListScreen(
     onOpen: (Long) -> Unit,
+    onTrash: () -> Unit,
+    onSettings: () -> Unit,
     viewModel: NoteListViewModel = viewModel(factory = NoteListViewModel.Factory),
 ) {
     val notes by viewModel.notes.collectAsStateWithLifecycle()
@@ -103,6 +108,7 @@ fun NoteListScreen(
         topBar = {
             TopAppBar(
                 title = { ListTitle(notes?.size ?: 0) },
+                actions = { ListMenu(onTrash, onSettings) },
                 expandedHeight = 88.dp,
                 colors = TopAppBarDefaults.topAppBarColors(
                     scrolledContainerColor = MaterialTheme.colorScheme.background,
@@ -167,6 +173,28 @@ private fun ListTitle(count: Int) {
                 pluralStringResource(R.plurals.note_count, count, count),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ListMenu(onTrash: () -> Unit, onSettings: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Default.MoreVert, stringResource(R.string.more))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.trash)) },
+                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                onClick = { open = false; onTrash() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.settings)) },
+                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                onClick = { open = false; onSettings() },
             )
         }
     }
@@ -296,6 +324,20 @@ private fun NoteCard(
                         maxLines = 7,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (note.reminderAt != 0L) {
+                    Row(
+                        modifier = Modifier.padding(top = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Default.Notifications,
+                            contentDescription = stringResource(R.string.reminder),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(momentLabel(note.reminderAt), style = MaterialTheme.typography.labelMedium)
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),

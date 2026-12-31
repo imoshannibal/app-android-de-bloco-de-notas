@@ -17,7 +17,7 @@ private val time = DateTimeFormatter.ofPattern("HH:mm", portuguese)
 
 private fun local(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
 
-/** "Hoje", "Ontem", "3 de mar." ou "3 de mar. de 2024". */
+/** "Hoje", "Ontem", "Amanhã", "3 de mar." ou "3 de mar. de 2024". */
 @Composable
 fun dayLabel(millis: Long): String {
     val day = local(millis).toLocalDate()
@@ -25,11 +25,12 @@ fun dayLabel(millis: Long): String {
     return when {
         day == today -> stringResource(R.string.today)
         day == today.minusDays(1) -> stringResource(R.string.yesterday)
+        day == today.plusDays(1) -> stringResource(R.string.tomorrow)
         day.year == today.year -> sameYear.format(day)
         else -> otherYear.format(day)
     }
 }
 
 @Composable
-fun editedLabel(millis: Long): String =
+fun momentLabel(millis: Long): String =
     stringResource(R.string.edited_at, dayLabel(millis), time.format(local(millis)))

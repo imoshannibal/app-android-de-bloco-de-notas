@@ -6,18 +6,17 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import com.blocodenotas.MainActivity
-import com.blocodenotas.R
-import com.blocodenotas.data.NoteRepository
+import com.blocodenotas.NotesApp
 
 /** Redesenha todos os widgets que estão na tela inicial. */
-suspend fun updateWidgets(context: Context, repository: NoteRepository) {
-    val manager = AppWidgetManager.getInstance(context) ?: return
+suspend fun updateWidgets(app: NotesApp) {
+    val manager = AppWidgetManager.getInstance(app) ?: return
     fun ids(provider: Class<out AppWidgetProvider>) =
-        manager.getAppWidgetIds(ComponentName(context, provider)) ?: intArrayOf()
+        manager.getAppWidgetIds(ComponentName(app, provider)) ?: intArrayOf()
 
     val lists = ids(ListWidget::class.java)
-    if (lists.isNotEmpty()) manager.notifyAppWidgetViewDataChanged(lists, R.id.widget_list)
-    ids(NoteWidget::class.java).forEach { NoteWidget.update(context, manager, it, repository) }
+    if (lists.isNotEmpty()) ListWidget.update(app, manager, lists)
+    ids(NoteWidget::class.java).forEach { NoteWidget.update(app, manager, it) }
 }
 
 internal fun openNote(context: Context, id: Long): PendingIntent = PendingIntent.getActivity(

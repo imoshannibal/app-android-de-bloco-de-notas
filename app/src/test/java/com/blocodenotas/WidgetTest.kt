@@ -73,12 +73,12 @@ class WidgetTest {
         assertEquals("Perguntar ao zelador", view().textOf(R.id.widget_note_body))
 
         save(Note(id = id, title = "Senha do portão", body = "Mudou"))
-        runBlocking { NoteWidget.update(app, manager, widgetId, app.repository) }
+        runBlocking { NoteWidget.update(app, manager, widgetId) }
         assertEquals("Mudou", view().textOf(R.id.widget_note_body))
 
         runBlocking {
-            app.repository.discard(id)
-            NoteWidget.update(app, manager, widgetId, app.repository)
+            app.repository.deleteForever(id)
+            NoteWidget.update(app, manager, widgetId)
         }
         assertEquals("Nota excluída", view().textOf(R.id.widget_note_title))
     }

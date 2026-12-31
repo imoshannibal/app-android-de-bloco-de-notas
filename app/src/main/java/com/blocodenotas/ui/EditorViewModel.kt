@@ -12,7 +12,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.blocodenotas.NotesApp
 import com.blocodenotas.data.Note
+import com.blocodenotas.data.CheckItem
 import com.blocodenotas.data.NoteRepository
+import com.blocodenotas.data.toBody
+import com.blocodenotas.data.toggleChecklist
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -47,7 +50,15 @@ class EditorViewModel(
     fun setTitle(title: String) = edit { it.copy(title = title) }
     fun setBody(body: String) = edit { it.copy(body = body) }
     fun setColor(color: Int) = edit { it.copy(color = color) }
+    fun setItems(items: List<CheckItem>) = edit { it.copy(body = items.toBody()) }
+    fun toggleChecklist() = edit { it.toggleChecklist() }
     fun togglePin() = edit { it.copy(pinned = !it.pinned) }
+
+    /** @param at momento do aviso, ou 0 para remover. */
+    fun setReminder(at: Long) {
+        edit { it.copy(reminderAt = at) }
+        save()
+    }
 
     private fun edit(change: (Note) -> Note) {
         note = change(note ?: return)
@@ -67,11 +78,23 @@ class EditorViewModel(
         if (deleted || current == stored || (current.id == 0L && current.isBlank)) return
         val textChanged = current.title != stored.title || current.body != stored.body
         val updatedAt = if (textChanged) System.currentTimeMillis() else current.updatedAt
-        val saving = current.copy(updatedAt = updatedAt)
+        // Se o lembrete tocou com o editor aberto, ele já foi limpo no banco: não o recoloca.
+        val reminderAt = if (current.id != 0L && current.reminderAt == stored.reminderAt) {
+            repository.get(current.id)?.reminderAt ?: 0L
+        } else {
+            current.reminderAt
+        }
+        val saving = current.copy(updatedAt = updatedAt, reminderAt = reminderAt)
         val id = repository.save(saving)
         stored = saving.copy(id = id)
         // O usuário pode ter continuado a digitar durante a gravação.
-        note = note?.copy(id = id, updatedAt = updatedAt)
+        note = note?.let {
+            it.copy(
+                id = id,
+                updatedAt = updatedAt,
+                reminderAt = if (it.reminderAt == current.reminderAt) reminderAt else it.reminderAt,
+            )
+        }
         savedState[NOTE_ID] = id
     }
 
@@ -91,7 +114,7 @@ class EditorViewModel(
             writes.withLock {
                 if (deleted) return@withLock
                 if (note?.isBlank == true) {
-                    if (stored.id != 0L) repository.discard(stored.id)
+                    if (stored.id != 0L) repository.deleteForever(stored.id)
                 } else {
                     persist()
                 }
