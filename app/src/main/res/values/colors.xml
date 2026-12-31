@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="note_none">#FFFFFF</color>
+    <color name="note_yellow">#FFD95A</color>
+    <color name="note_green">#A6E3A1</color>
+    <color name="note_blue">#A3D1FF</color>
+    <color name="note_pink">#FFB3BF</color>
+    <color name="note_purple">#CEBDFF</color>
+    <color name="widget_background">#EFF2F1</color>
+    <color name="widget_text">#101614</color>
+    <color name="widget_text_secondary">#4C5753</color>
+    <color name="widget_accent">#0B6B4F</color>
+    <color name="widget_on_accent">#FFFFFF</color>
+</resources>

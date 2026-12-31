@@ -35,4 +35,11 @@
     <string name="color_blue">Azul</string>
     <string name="color_pink">Rosa</string>
     <string name="color_purple">Roxo</string>
+    <string name="widget_list_name">Lista de notas</string>
+    <string name="widget_list_description">Suas notas na tela inicial, com atalho para criar outra.</string>
+    <string name="widget_note_name">Uma nota</string>
+    <string name="widget_note_description">Mostra na tela inicial a nota que você escolher.</string>
+    <string name="widget_choose_note">Escolha uma nota</string>
+    <string name="widget_choose_empty">Crie uma nota no app e depois adicione o widget de novo.</string>
+    <string name="widget_note_missing">Esta nota foi excluída. Toque para escolher outra.</string>
 </resources>

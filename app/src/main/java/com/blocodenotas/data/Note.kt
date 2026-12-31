@@ -15,6 +15,12 @@ data class Note(
     val updatedAt: Long = 0,
 ) {
     val isBlank: Boolean get() = title.isBlank() && body.isBlank()
+
+    /** Texto de destaque: sem título, a própria nota ocupa o lugar dele. */
+    val headline: String get() = title.ifBlank { body }.trim()
+
+    /** Texto abaixo do destaque; vazio quando não há mais nada a mostrar. */
+    val excerpt: String get() = if (title.isBlank()) "" else body.trim()
 }
 
 private val diacritics = Regex("\\p{Mn}+")

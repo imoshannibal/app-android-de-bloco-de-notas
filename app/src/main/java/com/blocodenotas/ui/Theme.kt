@@ -1,5 +1,7 @@
 package com.blocodenotas.ui
 
+import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,6 +12,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -118,23 +121,29 @@ fun NotesTheme(content: @Composable () -> Unit) {
     )
 }
 
-class NoteColor(@param:StringRes val label: Int, val light: Color, val dark: Color)
+/** Cores em recursos (values e values-night) porque os widgets também as usam. */
+class NoteColor(
+    @param:StringRes val label: Int,
+    @param:ColorRes val color: Int,
+    @param:DrawableRes val widgetBackground: Int,
+) {
+    companion object {
+        fun of(index: Int) = NoteColors.getOrElse(index) { NoteColors[0] }
+    }
+}
 
 /** A posição na lista é gravada no banco: só acrescente cores no final. */
 val NoteColors = listOf(
-    NoteColor(R.string.color_none, Color.White, Color(0xFF1C2321)),
-    NoteColor(R.string.color_yellow, Color(0xFFFFD95A), Color(0xFF66450F)),
-    NoteColor(R.string.color_green, Color(0xFFA6E3A1), Color(0xFF16472C)),
-    NoteColor(R.string.color_blue, Color(0xFFA3D1FF), Color(0xFF103E66)),
-    NoteColor(R.string.color_pink, Color(0xFFFFB3BF), Color(0xFF652537)),
-    NoteColor(R.string.color_purple, Color(0xFFCEBDFF), Color(0xFF40306E)),
+    NoteColor(R.string.color_none, R.color.note_none, R.drawable.widget_note_none),
+    NoteColor(R.string.color_yellow, R.color.note_yellow, R.drawable.widget_note_yellow),
+    NoteColor(R.string.color_green, R.color.note_green, R.drawable.widget_note_green),
+    NoteColor(R.string.color_blue, R.color.note_blue, R.drawable.widget_note_blue),
+    NoteColor(R.string.color_pink, R.color.note_pink, R.drawable.widget_note_pink),
+    NoteColor(R.string.color_purple, R.color.note_purple, R.drawable.widget_note_purple),
 )
 
 @Composable
-fun noteColor(index: Int): Color {
-    val color = NoteColors.getOrElse(index) { NoteColors[0] }
-    return if (isSystemInDarkTheme()) color.dark else color.light
-}
+fun noteColor(index: Int): Color = colorResource(NoteColor.of(index).color)
 
 /** Opacidade do texto secundário, legível sobre qualquer cor de nota. */
 const val SECONDARY_ALPHA = 0.74f

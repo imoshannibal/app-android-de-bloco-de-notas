@@ -282,17 +282,15 @@ private fun NoteCard(
             contentColor = content,
         ) {
             Column(Modifier.padding(18.dp)) {
-                // Sem título, a própria nota vira o destaque do cartão.
-                val headline = note.title.ifBlank { note.body }.trim()
                 Text(
-                    text = headline,
+                    text = note.headline,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (note.title.isNotBlank() && note.body.isNotBlank()) {
+                if (note.excerpt.isNotEmpty()) {
                     Text(
-                        text = note.body.trim(),
+                        text = note.excerpt,
                         modifier = Modifier.padding(top = 8.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 7,

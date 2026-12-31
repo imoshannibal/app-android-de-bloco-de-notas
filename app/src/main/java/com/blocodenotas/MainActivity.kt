@@ -1,5 +1,8 @@
 package com.blocodenotas
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +15,10 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavType
@@ -25,17 +32,41 @@ import com.blocodenotas.ui.NoteListScreen
 import com.blocodenotas.ui.NotesTheme
 
 class MainActivity : ComponentActivity() {
+    /** Nota pedida por um widget e ainda não aberta (0 = criar uma nova). */
+    private var requestedNote by mutableStateOf<Long?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Ao recriar a tela, a navegação já é restaurada sozinha.
+        if (savedInstanceState == null) requestedNote = intent.requestedNote()
         setContent {
-            NotesTheme { NotesNavigation() }
+            NotesTheme { NotesNavigation(requestedNote, onRequestHandled = { requestedNote = null }) }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        requestedNote = intent.requestedNote()
+    }
+
+    private fun Intent.requestedNote(): Long? {
+        val reopenedFromRecents = flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        return if (reopenedFromRecents) null else data?.lastPathSegment?.toLongOrNull()
+    }
+
+    companion object {
+        /** O id vai na URI para que cada nota tenha um PendingIntent distinto. */
+        fun noteUri(id: Long): Uri = Uri.parse("blocodenotas://nota/$id")
+
+        /** Intent que abre o app; com [noteUri] em data, vai direto para a nota. */
+        fun intent(context: Context): Intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 }
 
 @Composable
-private fun NotesNavigation() {
+private fun NotesNavigation(requestedNote: Long?, onRequestHandled: () -> Unit) {
     val navController = rememberNavController()
     // O editor cresce por cima da lista e encolhe de volta ao sair.
     NavHost(
@@ -58,6 +89,13 @@ private fun NotesNavigation() {
         ) {
             // dropUnlessResumed evita que um toque duplo feche também a lista.
             EditorScreen(onBack = dropUnlessResumed { navController.popBackStack() })
+        }
+    }
+    // Depois do NavHost, que é quem define o destino inicial.
+    LaunchedEffect(requestedNote) {
+        if (requestedNote != null) {
+            navController.navigate("editor/$requestedNote") { popUpTo("list") }
+            onRequestHandled()
         }
     }
 }
