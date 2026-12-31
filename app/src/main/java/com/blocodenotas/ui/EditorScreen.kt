@@ -2,9 +2,10 @@ package com.blocodenotas.ui
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,24 +18,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -49,7 +52,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -77,7 +79,10 @@ fun EditorScreen(
         if (note != null && note.id == 0L && note.isBlank) bodyFocus.requestFocus()
     }
 
-    val background = if (note == null || note.color == 0) MaterialTheme.colorScheme.background else noteColor(note.color)
+    val background by animateColorAsState(
+        if (note == null || note.color == 0) MaterialTheme.colorScheme.background else noteColor(note.color),
+        label = "fundo",
+    )
     Scaffold(
         containerColor = background,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -115,19 +120,33 @@ fun EditorScreen(
                 value = note.title,
                 onValueChange = viewModel::setTitle,
                 hint = stringResource(R.string.title_hint),
-                textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                textStyle = MaterialTheme.typography.headlineMedium,
                 imeAction = ImeAction.Next,
                 maxLines = 3,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 8.dp, end = 24.dp),
+            )
+            Text(
+                text = if (note.updatedAt == 0L) stringResource(R.string.new_note) else editedLabel(note.updatedAt),
+                modifier = Modifier.padding(start = 24.dp, top = 8.dp, end = 24.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
             )
             PlainTextField(
                 value = note.body,
                 onValueChange = viewModel::setBody,
                 hint = stringResource(R.string.body_hint),
                 textStyle = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.fillMaxWidth().weight(1f).focusRequester(bodyFocus),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(start = 24.dp, top = 20.dp, end = 24.dp)
+                    .focusRequester(bodyFocus),
             )
-            ColorPicker(selected = note.color, onSelect = viewModel::setColor)
+            ColorPicker(
+                selected = note.color,
+                onSelect = viewModel::setColor,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp),
+            )
         }
     }
 }
@@ -142,57 +161,65 @@ private fun PlainTextField(
     imeAction: ImeAction = ImeAction.Default,
     maxLines: Int = Int.MAX_VALUE,
 ) {
-    TextField(
+    val color = MaterialTheme.colorScheme.onSurface
+    BasicTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier,
-        textStyle = LocalTextStyle.current.merge(textStyle),
-        placeholder = { Text(hint, style = textStyle) },
+        textStyle = textStyle.copy(color = color),
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.Sentences,
             imeAction = imeAction,
         ),
         maxLines = maxLines,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-        ),
+        cursorBrush = SolidColor(color),
+        decorationBox = { field ->
+            Box {
+                if (value.isEmpty()) Text(hint, style = textStyle, color = color.copy(alpha = HINT_ALPHA))
+                field()
+            }
+        },
     )
 }
 
 @Composable
-private fun ColorPicker(selected: Int, onSelect: (Int) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).selectableGroup(),
-        horizontalArrangement = Arrangement.Center,
+private fun ColorPicker(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 3.dp,
     ) {
-        NoteColors.forEachIndexed { index, color ->
-            val label = stringResource(color.label)
-            val isSelected = index == selected
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .selectable(isSelected, role = Role.RadioButton) { onSelect(index) }
-                    .semantics { contentDescription = label },
-                contentAlignment = Alignment.Center,
-            ) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp).selectableGroup()) {
+            NoteColors.forEachIndexed { index, color ->
+                val label = stringResource(color.label)
+                val isSelected = index == selected
+                val size by animateDpAsState(if (isSelected) 36.dp else 28.dp, label = "tamanho")
                 Box(
-                    Modifier
-                        .size(30.dp)
-                        .background(noteColor(index), CircleShape)
-                        .border(
-                            width = if (isSelected) 3.dp else 1.dp,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                            shape = CircleShape,
-                        ),
-                )
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .selectable(isSelected, role = Role.RadioButton) { onSelect(index) }
+                        .semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(size)
+                            .background(noteColor(index), CircleShape)
+                            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isSelected) Icon(Icons.Default.Check, contentDescription = null, Modifier.size(20.dp))
+                    }
+                }
             }
         }
     }
 }
+
+private const val HINT_ALPHA = 0.6f
 
 private fun Context.share(note: Note) {
     val send = Intent(Intent.ACTION_SEND)

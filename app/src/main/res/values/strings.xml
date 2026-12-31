@@ -1,13 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Bloco de Notas</string>
+    <string name="my_notes">Minhas notas</string>
+    <plurals name="note_count">
+        <item quantity="one">%d nota</item>
+        <item quantity="many">%d notas</item>
+        <item quantity="other">%d notas</item>
+    </plurals>
+    <string name="section_pinned">Fixadas</string>
+    <string name="section_others">Outras</string>
+    <string name="today">Hoje</string>
+    <string name="yesterday">Ontem</string>
+    <string name="edited_at">%1$s, %2$s</string>
     <string name="new_note">Nova nota</string>
     <string name="search_hint">Pesquisar notas</string>
     <string name="clear_search">Limpar pesquisa</string>
     <string name="empty_title">Nenhuma nota ainda</string>
     <string name="empty_body">Toque em “Nova nota” para começar.</string>
     <string name="no_results">Nada encontrado para “%1$s”</string>
-    <string name="untitled">Sem título</string>
     <string name="pinned">Fixada</string>
     <string name="pin">Fixar</string>
     <string name="unpin">Desafixar</string>

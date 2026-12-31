@@ -139,7 +139,9 @@ class AppTest {
     fun capturaTelasNoEscuro() = capture("escuro")
 
     private fun capture(name: String) {
-        val now = 1_767_200_000_000
+        val now = System.currentTimeMillis()
+        waitText("Nenhuma nota ainda")
+        screenshot("vazio-$name")
         runBlocking {
             listOf(
                 Note(title = "Lista do mercado", body = "Pão\nCafé\nLeite\nQueijo minas\nTomate", color = 2, pinned = true),
@@ -155,6 +157,11 @@ class AppTest {
         rule.onNodeWithText("Lista do mercado").performClick()
         rule.waitUntilAtLeastOneExists(hasContentDescription("Voltar"), 5_000)
         screenshot("editor-$name")
+        back()
+        waitText("Livros")
+        rule.onNodeWithContentDescription("Nova nota").performClick()
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Voltar"), 5_000)
+        screenshot("nova-$name")
     }
 
     private fun screenshot(name: String) {

@@ -1,0 +1,35 @@
+package com.blocodenotas.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.blocodenotas.R
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// O app só existe em português; as datas acompanham, seja qual for o idioma do aparelho.
+private val portuguese = Locale.forLanguageTag("pt-BR")
+private val sameYear = DateTimeFormatter.ofPattern("d 'de' MMM", portuguese)
+private val otherYear = DateTimeFormatter.ofPattern("d 'de' MMM 'de' yyyy", portuguese)
+private val time = DateTimeFormatter.ofPattern("HH:mm", portuguese)
+
+private fun local(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+
+/** "Hoje", "Ontem", "3 de mar." ou "3 de mar. de 2024". */
+@Composable
+fun dayLabel(millis: Long): String {
+    val day = local(millis).toLocalDate()
+    val today = LocalDate.now()
+    return when {
+        day == today -> stringResource(R.string.today)
+        day == today.minusDays(1) -> stringResource(R.string.yesterday)
+        day.year == today.year -> sameYear.format(day)
+        else -> otherYear.format(day)
+    }
+}
+
+@Composable
+fun editedLabel(millis: Long): String =
+    stringResource(R.string.edited_at, dayLabel(millis), time.format(local(millis)))
