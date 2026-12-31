@@ -116,14 +116,15 @@ private fun TrashedNote(note: Note, onRestore: () -> Unit, onDelete: () -> Unit,
     ) {
         Column(Modifier.padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 6.dp)) {
             Text(
-                note.headline,
+                if (note.isDiary) diaryDate(note.diaryDay) else note.headline,
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (note.excerpt.isNotEmpty()) {
+            val excerpt = if (note.isDiary) note.plainBody else note.excerpt
+            if (excerpt.isNotEmpty()) {
                 Text(
-                    note.excerpt,
+                    excerpt,
                     modifier = Modifier.padding(top = 4.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 3,

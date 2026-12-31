@@ -3,6 +3,7 @@ package com.blocodenotas.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -18,6 +19,8 @@ import com.blocodenotas.data.toBody
 import com.blocodenotas.data.toggleChecklist
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,7 +45,8 @@ class EditorViewModel(
     init {
         viewModelScope.launch {
             val id = savedState.get<Long>(NOTE_ID) ?: 0L
-            stored = (if (id != 0L) repository.get(id) else null) ?: Note()
+            stored = (if (id != 0L) repository.get(id) else null)
+                ?: Note(diaryDay = savedState.get<Long>(DIARY_DAY) ?: 0L)
             note = stored
         }
     }
@@ -53,6 +57,14 @@ class EditorViewModel(
     fun setItems(items: List<CheckItem>) = edit { it.copy(body = items.toBody()) }
     fun toggleChecklist() = edit { it.toggleChecklist() }
     fun togglePin() = edit { it.copy(pinned = !it.pinned) }
+
+    /** O humor também dá a cor da página; tocar no mesmo de novo o desmarca. */
+    fun toggleMood(mood: Mood) = edit {
+        if (it.mood == mood.id) it.copy(mood = 0, color = 0) else it.copy(mood = mood.id, color = mood.color)
+    }
+
+    /** Espera a nota carregar, se o Android acabou de recriar a tela. */
+    suspend fun awaitNote(): Note = snapshotFlow { note }.filterNotNull().first()
 
     /** @param at momento do aviso, ou 0 para remover. */
     fun setReminder(at: Long) {
@@ -124,6 +136,7 @@ class EditorViewModel(
 
     companion object {
         const val NOTE_ID = "noteId"
+        const val DIARY_DAY = "diaryDay"
         private const val AUTOSAVE_DELAY_MS = 500L
 
         val Factory = viewModelFactory {

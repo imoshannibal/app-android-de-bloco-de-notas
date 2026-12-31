@@ -10,10 +10,13 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 // O app só existe em português; as datas acompanham, seja qual for o idioma do aparelho.
-private val portuguese = Locale.forLanguageTag("pt-BR")
+internal val portuguese = Locale.forLanguageTag("pt-BR")
 private val sameYear = DateTimeFormatter.ofPattern("d 'de' MMM", portuguese)
 private val otherYear = DateTimeFormatter.ofPattern("d 'de' MMM 'de' yyyy", portuguese)
 private val time = DateTimeFormatter.ofPattern("HH:mm", portuguese)
+
+/** "3 de mar. de 2026". */
+fun fullDate(millis: Long): String = otherYear.format(local(millis))
 
 private fun local(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
 

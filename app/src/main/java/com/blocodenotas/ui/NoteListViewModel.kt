@@ -19,15 +19,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class NoteListViewModel(private val repository: NoteRepository) : ViewModel() {
+class NoteListViewModel(val repository: NoteRepository) : ViewModel() {
     var query by mutableStateOf("")
 
     /** null enquanto o banco ainda não respondeu. */
     val notes: StateFlow<List<Note>?> =
         combine(repository.notes, snapshotFlow { query }) { notes, query -> notes.search(query) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    val lastDeleted = repository.lastDeleted
 
     fun togglePin(note: Note) {
         repository.scope.launch { repository.setPinned(note.id, !note.pinned) }
@@ -36,12 +34,6 @@ class NoteListViewModel(private val repository: NoteRepository) : ViewModel() {
     fun delete(note: Note) {
         repository.scope.launch { repository.delete(note) }
     }
-
-    fun undoDelete(note: Note) {
-        repository.scope.launch { repository.restore(note) }
-    }
-
-    fun dismissDeleted(note: Note) = repository.dismissDeleted(note)
 
     companion object {
         val Factory = viewModelFactory {

@@ -60,7 +60,7 @@
     <string name="settings">Configurações</string>
     <string name="backup">Cópia de segurança</string>
     <string name="export_notes">Exportar notas</string>
-    <string name="export_info">Salva todas as notas em um arquivo, no celular ou na nuvem. O arquivo não tem senha.</string>
+    <string name="export_info">Salva todas as notas e o diário em um arquivo, no celular ou na nuvem. O arquivo não tem senha.</string>
     <string name="import_notes">Importar notas</string>
     <string name="import_info">Traz de volta as notas de um arquivo exportado, sem apagar as atuais.</string>
     <string name="export_failed">Não foi possível salvar o arquivo.</string>
@@ -111,4 +111,36 @@
         <item quantity="other">%d já existiam.</item>
     </plurals>
     <string name="widget_note_deleted">Nota excluída</string>
+    <string name="notes">Notas</string>
+    <string name="diary">Diário</string>
+    <string name="write_today">Escrever hoje</string>
+    <string name="diary_empty">Nada escrito neste mês. Toque em um dia para começar.</string>
+    <string name="diary_hint">Como foi o seu dia?</string>
+    <string name="previous_month">Mês anterior</string>
+    <string name="next_month">Próximo mês</string>
+    <string name="has_entry">com registro</string>
+    <string name="page_deleted">Página movida para a lixeira</string>
+    <string name="mood_great">Ótimo</string>
+    <string name="mood_good">Bem</string>
+    <string name="mood_okay">Normal</string>
+    <string name="mood_bad">Ruim</string>
+    <string name="mood_awful">Péssimo</string>
+    <string name="save_as">Salvar como</string>
+    <string name="document_saved">Documento salvo.</string>
+    <string name="format_pdf">PDF</string>
+    <string name="format_word">Word</string>
+    <string name="format_txt">Texto simples</string>
+    <string name="format_html">Página da web</string>
+    <string name="format_markdown">Markdown</string>
+    <string name="nothing_to_save">Ainda não há nada para salvar.</string>
+    <string name="documents">Documentos</string>
+    <string name="save_notes_as">Salvar todas as notas</string>
+    <string name="save_notes_info">Um único documento em PDF, Word, texto e outros formatos.</string>
+    <string name="save_diary_as">Salvar o diário</string>
+    <string name="save_diary_info">Todas as páginas, da mais antiga à mais recente.</string>
+    <plurals name="diary_days">
+        <item quantity="one">%d dia registrado</item>
+        <item quantity="many">%d dias registrados</item>
+        <item quantity="other">%d dias registrados</item>
+    </plurals>
 </resources>

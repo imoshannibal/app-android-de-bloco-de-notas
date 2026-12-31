@@ -3,6 +3,8 @@ package com.blocodenotas.data
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 class InvalidBackupException(cause: Throwable? = null) : Exception(cause)
 
@@ -26,7 +28,10 @@ object Backup {
                             .put("cor", note.color)
                             .put("fixada", note.pinned)
                             .put("editadaEm", note.updatedAt)
-                            .put("lembreteEm", note.reminderAt),
+                            .put("lembreteEm", note.reminderAt)
+                            // Ausentes nas notas comuns: put() com null não grava a chave.
+                            .put("diario", if (note.isDiary) LocalDate.ofEpochDay(note.diaryDay).toString() else null)
+                            .put("humor", if (note.isDiary) note.mood else null),
                     )
                 }
             },
@@ -48,9 +53,13 @@ object Backup {
                 pinned = note.optBoolean("fixada"),
                 updatedAt = note.optLong("editadaEm"),
                 reminderAt = note.optLong("lembreteEm"),
+                diaryDay = if (note.has("diario")) LocalDate.parse(note.getString("diario")).toEpochDay() else 0,
+                mood = note.optInt("humor"),
             )
         }
     } catch (e: JSONException) {
+        throw InvalidBackupException(e)
+    } catch (e: DateTimeParseException) {
         throw InvalidBackupException(e)
     }
 }

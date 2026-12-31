@@ -60,12 +60,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -82,6 +85,7 @@ fun EditorScreen(
     val context = LocalContext.current
     val bodyFocus = remember { FocusRequester() }
     val note = viewModel.note
+    var savingAs by rememberSaveable { mutableStateOf(false) }
     var choosingReminder by rememberSaveable { mutableStateOf(false) }
 
     // Ao ir para segundo plano o processo pode ser encerrado: grava já.
@@ -91,6 +95,13 @@ fun EditorScreen(
     LaunchedEffect(note != null) {
         if (note != null && note.id == 0L && note.isBlank) bodyFocus.requestFocus()
     }
+
+    SaveAsDialog(
+        open = savingAs,
+        fileName = note?.let { if (it.isDiary) diaryDate(it.diaryDay) else it.headline }.orEmpty(),
+        notes = { listOf(viewModel.awaitNote()) },
+        onDismiss = { savingAs = false },
+    )
 
     val background by animateColorAsState(
         if (note == null || note.color == 0) MaterialTheme.colorScheme.background else noteColor(note.color),
@@ -110,11 +121,13 @@ fun EditorScreen(
                 },
                 actions = {
                     if (note != null) {
-                        IconButton(onClick = viewModel::togglePin) {
-                            Icon(
-                                painterResource(if (note.pinned) R.drawable.ic_pin else R.drawable.ic_pin_outline),
-                                stringResource(if (note.pinned) R.string.unpin else R.string.pin),
-                            )
+                        if (!note.isDiary) {
+                            IconButton(onClick = viewModel::togglePin) {
+                                Icon(
+                                    painterResource(if (note.pinned) R.drawable.ic_pin else R.drawable.ic_pin_outline),
+                                    stringResource(if (note.pinned) R.string.unpin else R.string.pin),
+                                )
+                            }
                         }
                         IconButton(onClick = viewModel::toggleChecklist) {
                             Icon(
@@ -122,14 +135,17 @@ fun EditorScreen(
                                 stringResource(if (note.checklist) R.string.make_text else R.string.make_checklist),
                             )
                         }
-                        IconButton(onClick = { choosingReminder = true }, enabled = !note.isBlank) {
-                            Icon(
-                                if (note.reminderAt != 0L) Icons.Default.Notifications else Icons.Outlined.Notifications,
-                                stringResource(R.string.reminder),
-                            )
+                        if (!note.isDiary) {
+                            IconButton(onClick = { choosingReminder = true }, enabled = !note.isBlank) {
+                                Icon(
+                                    if (note.reminderAt != 0L) Icons.Default.Notifications else Icons.Outlined.Notifications,
+                                    stringResource(R.string.reminder),
+                                )
+                            }
                         }
                         EditorMenu(
                             canShare = !note.isBlank,
+                            onSaveAs = { savingAs = true },
                             onShare = { context.share(note) },
                             onDelete = { viewModel.delete(); onBack() },
                         )
@@ -147,21 +163,7 @@ fun EditorScreen(
             )
         }
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-            PlainTextField(
-                value = note.title,
-                onValueChange = viewModel::setTitle,
-                hint = stringResource(R.string.title_hint),
-                textStyle = MaterialTheme.typography.headlineMedium,
-                imeAction = ImeAction.Next,
-                maxLines = 3,
-                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 8.dp, end = 24.dp),
-            )
-            Text(
-                text = if (note.updatedAt == 0L) stringResource(R.string.new_note) else momentLabel(note.updatedAt),
-                modifier = Modifier.padding(start = 24.dp, top = 8.dp, end = 24.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
-            )
+            if (note.isDiary) DiaryHeader(note.diaryDay) else NoteHeader(note, viewModel::setTitle)
             if (note.reminderAt != 0L) ReminderChip(note.reminderAt, onClick = { choosingReminder = true })
             if (note.checklist) ChecklistEditor(
                 items = parseChecklist(note.body),
@@ -170,7 +172,7 @@ fun EditorScreen(
             ) else PlainTextField(
                 value = note.body,
                 onValueChange = viewModel::setBody,
-                hint = stringResource(R.string.body_hint),
+                hint = stringResource(if (note.isDiary) R.string.diary_hint else R.string.body_hint),
                 textStyle = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -178,23 +180,61 @@ fun EditorScreen(
                     .padding(start = 24.dp, top = 20.dp, end = 24.dp)
                     .focusRequester(bodyFocus),
             )
-            ColorPicker(
-                selected = note.color,
-                onSelect = viewModel::setColor,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp),
-            )
+            val pill = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp)
+            if (note.isDiary) MoodPicker(note.mood, viewModel::toggleMood, pill)
+            else ColorPicker(note.color, viewModel::setColor, pill)
         }
     }
 }
 
 @Composable
-private fun EditorMenu(canShare: Boolean, onShare: () -> Unit, onDelete: () -> Unit) {
+private fun NoteHeader(note: Note, onTitleChange: (String) -> Unit) {
+    PlainTextField(
+        value = note.title,
+        onValueChange = onTitleChange,
+        hint = stringResource(R.string.title_hint),
+        textStyle = MaterialTheme.typography.headlineMedium,
+        imeAction = ImeAction.Next,
+        maxLines = 3,
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 8.dp, end = 24.dp),
+    )
+    HeaderDetail(if (note.updatedAt == 0L) stringResource(R.string.new_note) else momentLabel(note.updatedAt))
+}
+
+@Composable
+private fun DiaryHeader(day: Long) {
+    Text(
+        diaryHeading(day),
+        modifier = Modifier.padding(start = 24.dp, top = 8.dp, end = 24.dp).semantics { heading() },
+        style = MaterialTheme.typography.headlineMedium,
+    )
+    HeaderDetail(diarySubheading(day))
+}
+
+@Composable
+private fun HeaderDetail(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(start = 24.dp, top = 8.dp, end = 24.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
+    )
+}
+
+@Composable
+private fun EditorMenu(canShare: Boolean, onSaveAs: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Default.MoreVert, stringResource(R.string.more))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.save_as)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_save), contentDescription = null) },
+                enabled = canShare,
+                onClick = { open = false; onSaveAs() },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.share)) },
                 leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
@@ -257,7 +297,7 @@ internal fun PlainTextField(
 }
 
 @Composable
-private fun ColorPicker(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+private fun Pill(modifier: Modifier, content: @Composable () -> Unit) {
     Surface(
         modifier = modifier,
         shape = CircleShape,
@@ -265,29 +305,52 @@ private fun ColorPicker(selected: Int, onSelect: (Int) -> Unit, modifier: Modifi
         contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 3.dp,
     ) {
-        Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp).selectableGroup()) {
-            NoteColors.forEachIndexed { index, color ->
-                val label = stringResource(color.label)
-                val isSelected = index == selected
-                val size by animateDpAsState(if (isSelected) 36.dp else 28.dp, label = "tamanho")
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .selectable(isSelected, role = Role.RadioButton) { onSelect(index) }
-                        .semantics { contentDescription = label },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(size)
-                            .background(noteColor(index), CircleShape)
-                            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isSelected) Icon(Icons.Default.Check, contentDescription = null, Modifier.size(20.dp))
-                    }
-                }
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp).selectableGroup()) { content() }
+    }
+}
+
+@Composable
+private fun MoodPicker(selected: Int, onToggle: (Mood) -> Unit, modifier: Modifier) = Pill(modifier) {
+    Mood.entries.forEach { mood ->
+        val label = stringResource(mood.label)
+        val isSelected = mood.id == selected
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 3.dp)
+                .size(50.dp)
+                .clip(CircleShape)
+                .background(if (isSelected) noteColor(mood.color) else Color.Transparent)
+                .selectable(isSelected, role = Role.RadioButton) { onToggle(mood) }
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(mood.emoji, Modifier.clearAndSetSemantics {}, fontSize = 26.sp)
+        }
+    }
+}
+
+@Composable
+private fun ColorPicker(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) = Pill(modifier) {
+    NoteColors.forEachIndexed { index, color ->
+        val label = stringResource(color.label)
+        val isSelected = index == selected
+        val size by animateDpAsState(if (isSelected) 36.dp else 28.dp, label = "tamanho")
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .selectable(isSelected, role = Role.RadioButton) { onSelect(index) }
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .background(noteColor(index), CircleShape)
+                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isSelected) Icon(Icons.Default.Check, contentDescription = null, Modifier.size(20.dp))
             }
         }
     }
@@ -296,9 +359,10 @@ private fun ColorPicker(selected: Int, onSelect: (Int) -> Unit, modifier: Modifi
 private const val HINT_ALPHA = 0.6f
 
 private fun Context.share(note: Note) {
+    val heading = if (note.isDiary) diaryDate(note.diaryDay) else note.title.trim()
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
-        .putExtra(Intent.EXTRA_SUBJECT, note.title)
-        .putExtra(Intent.EXTRA_TEXT, listOf(note.title.trim(), note.plainBody).filter { it.isNotBlank() }.joinToString("\n\n"))
+        .putExtra(Intent.EXTRA_SUBJECT, heading)
+        .putExtra(Intent.EXTRA_TEXT, listOf(heading, note.plainBody).filter { it.isNotBlank() }.joinToString("\n\n"))
     startActivity(Intent.createChooser(send, null))
 }

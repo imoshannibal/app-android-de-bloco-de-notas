@@ -15,12 +15,16 @@ class ImportResult(val added: Int, val skipped: Int)
  */
 class NoteRepository(private val dao: NoteDao, val scope: CoroutineScope) {
     val notes: Flow<List<Note>> = dao.observeAll()
+    val diary: Flow<List<Note>> = dao.observeDiary()
     val trash: Flow<List<Note>> = dao.observeTrash()
 
     private val _lastDeleted = MutableStateFlow<Note?>(null)
 
     /** Última nota excluída, enquanto o aviso "Desfazer" está na tela. */
     val lastDeleted: StateFlow<Note?> = _lastDeleted.asStateFlow()
+
+    /** Notas e diário, sem a lixeira. */
+    suspend fun everything(): List<Note> = notes.first() + diary.first()
 
     suspend fun get(id: Long): Note? = dao.get(id)
 
@@ -59,8 +63,8 @@ class NoteRepository(private val dao: NoteDao, val scope: CoroutineScope) {
 
     /** Acrescenta as notas do backup, pulando as que já existem com o mesmo conteúdo. */
     suspend fun import(imported: List<Note>): ImportResult {
-        fun Note.content() = listOf(title, body, checklist)
-        val known = notes.first().mapTo(HashSet()) { it.content() }
+        fun Note.content() = listOf(title, body, checklist, diaryDay, mood)
+        val known = everything().mapTo(HashSet()) { it.content() }
         val new = imported.filter { !it.isBlank && known.add(it.content()) }
         val now = System.currentTimeMillis()
         dao.insertAll(new.map { it.copy(id = 0, deletedAt = 0, reminderAt = if (it.reminderAt > now) it.reminderAt else 0) })

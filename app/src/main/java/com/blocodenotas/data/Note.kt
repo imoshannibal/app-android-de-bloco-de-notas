@@ -20,6 +20,10 @@ data class Note(
     @ColumnInfo(defaultValue = "0") val reminderAt: Long = 0,
     /** Momento em que foi para a lixeira; 0 = não está nela. */
     @ColumnInfo(defaultValue = "0") val deletedAt: Long = 0,
+    /** Dia da página do diário, em dias desde 1970; 0 = nota comum. */
+    @ColumnInfo(defaultValue = "0") val diaryDay: Long = 0,
+    /** Humor do dia (Mood.id); 0 = não informado. */
+    @ColumnInfo(defaultValue = "0") val mood: Int = 0,
 ) {
     /** Corpo como texto para leitura, com as caixinhas desenhadas. */
     val plainBody: String
@@ -27,7 +31,9 @@ data class Note(
             .filter { it.text.isNotBlank() }
             .joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.text.trim() }
 
-    val isBlank: Boolean get() = title.isBlank() && plainBody.isEmpty()
+    val isBlank: Boolean get() = title.isBlank() && plainBody.isEmpty() && mood == 0
+
+    val isDiary: Boolean get() = diaryDay != 0L
 
     /** Texto de destaque: sem título, a própria nota ocupa o lugar dele. */
     val headline: String get() = title.ifBlank { plainBody }.trim()

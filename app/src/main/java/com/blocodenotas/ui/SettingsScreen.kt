@@ -21,8 +21,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -66,6 +69,28 @@ fun SettingsScreen(onBack: () -> Unit) {
         if (uri != null) runAndReport { app.importFrom(uri) }
     }
 
+    var savingAs by rememberSaveable { mutableStateOf(false) }
+    var savingDiary by rememberSaveable { mutableStateOf(false) }
+    fun saveAs(diary: Boolean) {
+        scope.launch {
+            val empty = (if (diary) app.repository.diary else app.repository.notes).first().isEmpty()
+            if (empty) {
+                snackbar.showSnackbar(context.getString(R.string.nothing_to_save))
+            } else {
+                savingDiary = diary
+                savingAs = true
+            }
+        }
+    }
+    SaveAsDialog(
+        open = savingAs,
+        fileName = stringResource(if (savingDiary) R.string.diary else R.string.my_notes),
+        notes = {
+            if (savingDiary) app.repository.diary.first().asReversed() else app.repository.notes.first()
+        },
+        onDismiss = { savingAs = false },
+    )
+
     SimpleScreen(
         title = stringResource(R.string.settings),
         onBack = onBack,
@@ -91,6 +116,21 @@ fun SettingsScreen(onBack: () -> Unit) {
                             // Muitos gerenciadores de arquivos não reconhecem o tipo JSON.
                             import.launch(arrayOf("*/*"))
                         },
+                    )
+                }
+            }
+            Section(stringResource(R.string.documents))
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column {
+                    Setting(
+                        stringResource(R.string.save_notes_as),
+                        stringResource(R.string.save_notes_info),
+                        Modifier.clickable { saveAs(diary = false) },
+                    )
+                    Setting(
+                        stringResource(R.string.save_diary_as),
+                        stringResource(R.string.save_diary_info),
+                        Modifier.clickable { saveAs(diary = true) },
                     )
                 }
             }
@@ -140,7 +180,7 @@ private fun Setting(title: String, info: String, modifier: Modifier, trailing: @
 
 /** Grava o backup em [uri] e devolve a mensagem para a pessoa. */
 suspend fun NotesApp.exportTo(uri: Uri): String {
-    val notes = repository.notes.first().filterNot { it.isBlank }
+    val notes = repository.everything().filterNot { it.isBlank }
     val saved = withContext(Dispatchers.IO) {
         fileOperation {
             contentResolver.openOutputStream(uri, "wt")?.use { it.write(Backup.write(notes).toByteArray()) }
@@ -171,7 +211,7 @@ suspend fun NotesApp.importFrom(uri: Uri): String {
 }
 
 /** null quando o provedor do arquivo (Drive, cartão, etc.) falha. */
-private inline fun <T : Any> fileOperation(block: () -> T): T? = try {
+internal inline fun <T : Any> fileOperation(block: () -> T): T? = try {
     block()
 } catch (_: IOException) {
     null

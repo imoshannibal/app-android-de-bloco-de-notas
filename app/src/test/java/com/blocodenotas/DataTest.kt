@@ -84,20 +84,24 @@ class DataTest {
     fun exportarEImportarDevolveTudoSemDuplicar() = runBlocking {
         val original = listOf(
             Note(title = "Ação \"x\"", body = "linha 1\nlinha 2 ☕", color = 3, pinned = true, updatedAt = 10),
+            Note(body = "Dia bom", diaryDay = 20_000, mood = 2, color = 2, updatedAt = 5),
             Note(title = "Compras", body = "[x] Pão\n[ ] Café", checklist = true, updatedAt = 20, reminderAt = now + hour),
         )
         original.forEach { repository.save(it) }
         val file = File(app.cacheDir, "backup.json")
-        assertEquals("2 notas exportadas.", app.exportTo(Uri.fromFile(file)))
+        assertEquals("3 notas exportadas.", app.exportTo(Uri.fromFile(file)))
 
         repository.deleteForever(notes().first { it.title == "Compras" }.id)
-        assertEquals("1 nota importada. 1 já existia.", app.importFrom(Uri.fromFile(file)))
-        assertEquals(original, notes().map { it.copy(id = 0) })
+        assertEquals("1 nota importada. 2 já existiam.", app.importFrom(Uri.fromFile(file)))
+        assertEquals(original.toSet(), repository.everything().map { it.copy(id = 0) }.toSet())
+        assertEquals("o diário não se mistura às notas", 2, notes().size)
     }
 
     @Test
     fun arquivoInvalidoNaoImportaNada() = runBlocking {
-        listOf("", "não é json", "{}", "[1]", """{"formato":"outro","versao":1,"notas":[]}""").forEach { json ->
+        listOf("", "não é json", "{}", "[1]",
+            """{"formato":"bloco-de-notas","versao":1,"notas":[{"titulo":"","texto":"a","diario":"ontem"}]}""",
+            """{"formato":"outro","versao":1,"notas":[]}""").forEach { json ->
             assertThrows(InvalidBackupException::class.java) { Backup.read(json) }
         }
         val file = File(app.cacheDir, "foto.jpg").apply { writeBytes(byteArrayOf(-1, 0, 5)) }

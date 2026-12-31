@@ -11,8 +11,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NoteDao {
-    @Query("SELECT * FROM notes WHERE deletedAt = 0 ORDER BY pinned DESC, updatedAt DESC, id DESC")
+    @Query("SELECT * FROM notes WHERE deletedAt = 0 AND diaryDay = 0 ORDER BY pinned DESC, updatedAt DESC, id DESC")
     fun observeAll(): Flow<List<Note>>
+
+    @Query("SELECT * FROM notes WHERE deletedAt = 0 AND diaryDay != 0 ORDER BY diaryDay DESC, updatedAt DESC, id DESC")
+    fun observeDiary(): Flow<List<Note>>
 
     @Query("SELECT * FROM notes WHERE deletedAt != 0 ORDER BY deletedAt DESC, id DESC")
     fun observeTrash(): Flow<List<Note>>
@@ -55,7 +58,11 @@ interface NoteDao {
     suspend fun purgeTrash(before: Long)
 }
 
-@Database(entities = [Note::class], version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
+@Database(
+    entities = [Note::class],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+)
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
 }

@@ -26,8 +26,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.blocodenotas.lock.LockableActivity
+import com.blocodenotas.ui.DiaryScreen
 import com.blocodenotas.ui.EditorScreen
 import com.blocodenotas.ui.EditorViewModel
+import com.blocodenotas.ui.HomeBar
+import com.blocodenotas.ui.HomeMenu
 import com.blocodenotas.ui.NoteListScreen
 import com.blocodenotas.ui.NotesTheme
 import com.blocodenotas.ui.SettingsScreen
@@ -70,6 +73,12 @@ class MainActivity : LockableActivity() {
 @Composable
 private fun NotesNavigation(requestedNote: Long?, onRequestHandled: () -> Unit) {
     val navController = rememberNavController()
+    val menu = @Composable {
+        HomeMenu(
+            onTrash = { navController.navigate("trash") { launchSingleTop = true } },
+            onSettings = { navController.navigate("settings") { launchSingleTop = true } },
+        )
+    }
     // O editor cresce por cima da lista e encolhe de volta ao sair.
     NavHost(
         navController = navController,
@@ -83,15 +92,33 @@ private fun NotesNavigation(requestedNote: Long?, onRequestHandled: () -> Unit) 
         composable("list") {
             NoteListScreen(
                 onOpen = { id -> navController.navigate("editor/$id") { launchSingleTop = true } },
-                onTrash = { navController.navigate("trash") { launchSingleTop = true } },
-                onSettings = { navController.navigate("settings") { launchSingleTop = true } },
+                menu = menu,
+                bottomBar = {
+                    HomeBar(
+                        diary = false,
+                        onNotes = {},
+                        onDiary = { navController.navigate("diary") { launchSingleTop = true } },
+                    )
+                },
+            )
+        }
+        composable("diary") {
+            DiaryScreen(
+                onOpen = { id, day -> navController.navigate("editor/$id?day=$day") { launchSingleTop = true } },
+                menu = menu,
+                bottomBar = {
+                    HomeBar(diary = true, onNotes = { navController.popBackStack("list", false) }, onDiary = {})
+                },
             )
         }
         composable("trash") { TrashScreen(onBack = dropUnlessResumed { navController.popBackStack() }) }
         composable("settings") { SettingsScreen(onBack = dropUnlessResumed { navController.popBackStack() }) }
         composable(
-            route = "editor/{${EditorViewModel.NOTE_ID}}",
-            arguments = listOf(navArgument(EditorViewModel.NOTE_ID) { type = NavType.LongType }),
+            route = "editor/{${EditorViewModel.NOTE_ID}}?day={${EditorViewModel.DIARY_DAY}}",
+            arguments = listOf(
+                navArgument(EditorViewModel.NOTE_ID) { type = NavType.LongType },
+                navArgument(EditorViewModel.DIARY_DAY) { type = NavType.LongType; defaultValue = 0L },
+            ),
         ) {
             // dropUnlessResumed evita que um toque duplo feche também a lista.
             EditorScreen(onBack = dropUnlessResumed { navController.popBackStack() })

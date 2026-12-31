@@ -24,6 +24,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.blocodenotas.data.Note
 import com.blocodenotas.lock.LockActivity
+import com.blocodenotas.ui.Mood
 import com.blocodenotas.widget.ListWidgetFactory
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -38,6 +39,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.LocalDate
+import java.time.YearMonth
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -206,6 +209,60 @@ class FeaturesTest {
             clickIcon("Nova nota")
             waitText("Escreva sua nota…")
             rule.onNodeWithContentDescription("Lembrete").assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun escreveNoDiarioEReabreAMesmaPagina() {
+        val today = LocalDate.now().toEpochDay()
+        openApp().use {
+            clickText("Diário")
+            clickIcon("Escrever hoje")
+            rule.waitUntilAtLeastOneExists(hasSetTextAction() and hasText("Como foi o seu dia?"), 5_000)
+            clickIcon("Ótimo")
+            rule.onNode(hasSetTextAction()).performTextInput("Passeio no parque")
+            clickIcon("Voltar")
+            waitText("Passeio no parque")
+            clickIcon("Escrever hoje")
+            rule.waitUntilAtLeastOneExists(hasSetTextAction() and hasText("Passeio no parque"), 5_000)
+            clickIcon("Voltar")
+            waitText("1 dia registrado")
+            val page = runBlocking { app.repository.diary.first() }.single()
+            assertEquals(listOf(today, 1L), listOf(page.diaryDay, page.mood.toLong()))
+            clickText("Notas")
+            waitText("Nenhuma nota ainda")
+        }
+    }
+
+    @Test
+    fun capturaDiario() = diaryScreens("claro")
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun capturaDiarioNoEscuro() = diaryScreens("escuro")
+
+    private fun diaryScreens(name: String) {
+        // Um mês inteiro no passado, para a captura não depender do dia de hoje.
+        val month = YearMonth.now().minusMonths(1)
+        listOf(
+            Triple(3, 2, "Comecei o livro novo no ônibus."), Triple(7, 1, "Aniversário da Ana! Bolo, música e a família toda reunida."),
+            Triple(8, 3, "Dia comum."), Triple(12, 5, "Perdi o ônibus e a paciência."), Triple(15, 2, "Corri 5 km sem parar."),
+            Triple(19, 4, "Reunião longa, dormi mal."), Triple(23, 0, "Chuva o dia inteiro."), Triple(26, 1, "Praia com os amigos.\nÁgua fria, sol forte e pastel na volta."),
+        ).forEach { (day, mood, text) ->
+            save(Note(body = text, diaryDay = month.atDay(day).toEpochDay(), mood = mood, color = Mood.of(mood)?.color ?: 0))
+        }
+        openApp().use {
+            clickText("Diário")
+            clickIcon("Mês anterior")
+            waitText("Praia com os amigos.\nÁgua fria, sol forte e pastel na volta.")
+            screenshot("diario-$name")
+            clickText("Praia com os amigos.\nÁgua fria, sol forte e pastel na volta.")
+            rule.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
+            screenshot("diario-pagina-$name")
+            clickIcon("Mais opções")
+            clickText("Salvar como")
+            waitText("Word")
+            screenshot("salvar-como-$name")
         }
     }
 
