@@ -2,12 +2,18 @@ package com.blocodenotas.export
 
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import androidx.core.graphics.scale
+import com.blocodenotas.photo.PhotoStore
+import java.io.File
 import java.io.OutputStream
+import kotlin.math.sqrt
 
 // Folha A4 em pontos (1/72 de polegada).
 internal const val PAGE_WIDTH = 595
@@ -15,6 +21,7 @@ internal const val PAGE_HEIGHT = 842
 private const val MARGIN = 56f
 private const val CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN.toInt()
 private const val BOTTOM = PAGE_HEIGHT - MARGIN
+private const val PHOTO_MEMORY = 120_000_000f
 
 /** Folhas em branco onde o texto é desenhado, uma de cada vez. */
 internal interface Sheets {
@@ -52,6 +59,10 @@ internal fun drawSections(sections: List<DocSection>, sheets: Sheets) {
     val subtitle = paint(10f, Color.rgb(76, 87, 83))
     val body = paint(12f, Color.rgb(16, 22, 20))
 
+    // O PdfDocument guarda todas as imagens na memória até o fim: com muitas fotos, cada uma vai menor.
+    val count = sections.sumOf { it.photos.size }.coerceAtLeast(1)
+    val photoSide = sqrt(PHOTO_MEMORY / (count * 3f)).toInt().coerceIn(200, 1200)
+
     val pages = PdfPages(sheets)
     sections.forEachIndexed { index, section ->
         if (index > 0) pages.space(30f)
@@ -64,6 +75,7 @@ internal fun drawSections(sections: List<DocSection>, sheets: Sheets) {
             if (line.done == null) pages.text(line.text, body)
             else pages.text(line.text, body, if (line.done) "☑" else "☐")
         }
+        section.photos.forEach { pages.photo(it, photoSide) }
     }
     sheets.close()
 }
@@ -86,6 +98,20 @@ private class PdfPages(private val sheets: Sheets) {
 
     fun keepTogether(height: Float) {
         if (y > MARGIN && y + height > BOTTOM) nextPage()
+    }
+
+    fun photo(file: File, side: Int) {
+        val (width, height) = fitPhoto(file, CONTENT_WIDTH.toFloat(), 310f) ?: return
+        val loaded = PhotoStore.read(file, side) ?: return
+        val scale = side.toFloat() / maxOf(loaded.width, loaded.height)
+        val bitmap = if (scale >= 1f) loaded else loaded.scale(
+            (loaded.width * scale).toInt().coerceAtLeast(1),
+            (loaded.height * scale).toInt().coerceAtLeast(1),
+        )
+        space(12f)
+        keepTogether(height)
+        canvas.drawBitmap(bitmap, null, RectF(MARGIN, y, MARGIN + width, y + height), Paint(Paint.FILTER_BITMAP_FLAG))
+        y += height
     }
 
     /** @param marker caixinha desenhada à esquerda, com o texto recuado. */

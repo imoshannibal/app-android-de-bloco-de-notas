@@ -2,9 +2,11 @@ package com.blocodenotas
 
 import android.app.Application
 import androidx.room.Room
+import com.blocodenotas.backup.AutoBackup
 import com.blocodenotas.data.NoteDatabase
 import com.blocodenotas.data.NoteRepository
 import com.blocodenotas.lock.AppLock
+import com.blocodenotas.photo.PhotoStore
 import com.blocodenotas.reminder.Reminders
 import com.blocodenotas.widget.updateWidgets
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class NotesApp : Application() {
     val repository: NoteRepository by lazy {
@@ -22,10 +25,17 @@ class NotesApp : Application() {
     }
     val lock: AppLock by lazy { AppLock(this) }
     val reminders: Reminders by lazy { Reminders(this, repository, lock) }
+    val photos: PhotoStore by lazy { PhotoStore(this) }
+    val autoBackup: AutoBackup by lazy { AutoBackup(this) }
 
     override fun onCreate() {
         super.onCreate()
-        repository.scope.launch { repository.purgeOldTrash() }
+        autoBackup.ensureScheduled()
+        repository.scope.launch {
+            repository.purgeOldTrash()
+            val used = repository.usedPhotos()
+            withContext(Dispatchers.IO) { photos.cleanUp(used) }
+        }
         // Qualquer mudança chega aos lembretes e widgets, com uma pausa para agrupar edições seguidas.
         repository.scope.launch {
             combine(repository.notes, lock.enabled) { _, _ -> }.collectLatest {

@@ -30,6 +30,9 @@ object Backup {
                             .put("editadaEm", note.updatedAt)
                             .put("lembreteEm", note.reminderAt)
                             .put("alarme", note.alarm)
+                            .put("repeticao", note.repeatMode)
+                            .put("diaDoMes", note.repeatDay)
+                            .put("fotos", JSONArray(note.photoNames))
                             // Ausentes nas notas comuns: put() com null não grava a chave.
                             .put("diario", if (note.isDiary) LocalDate.ofEpochDay(note.diaryDay).toString() else null)
                             .put("humor", if (note.isDiary) note.mood else null),
@@ -55,6 +58,11 @@ object Backup {
                 updatedAt = note.optLong("editadaEm"),
                 reminderAt = note.optLong("lembreteEm"),
                 alarm = note.optBoolean("alarme"),
+                repeatMode = Repeat.of(note.optInt("repeticao")).id,
+                repeatDay = note.optInt("diaDoMes"),
+                photos = note.optJSONArray("fotos")?.let { names ->
+                    List(names.length()) { n -> names.getString(n) }.joinToString("\n")
+                }.orEmpty(),
                 diaryDay = if (note.has("diario")) LocalDate.parse(note.getString("diario")).toEpochDay() else 0,
                 mood = note.optInt("humor"),
             )

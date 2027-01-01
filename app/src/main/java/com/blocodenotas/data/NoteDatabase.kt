@@ -24,7 +24,7 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE id = :id AND deletedAt = 0")
     suspend fun get(id: Long): Note?
 
-    @Query("SELECT * FROM notes WHERE deletedAt = 0 AND reminderAt != 0 ORDER BY reminderAt")
+    @Query("SELECT * FROM notes WHERE deletedAt = 0 AND (reminderAt != 0 OR snoozeAt != 0)")
     suspend fun withReminder(): List<Note>
 
     /** Devolve o id gerado ao inserir, ou -1 ao atualizar. */
@@ -37,22 +37,29 @@ interface NoteDao {
     @Query("UPDATE notes SET pinned = :pinned WHERE id = :id")
     suspend fun setPinned(id: Long, pinned: Boolean)
 
-    /** Só limpa se o lembrete ainda for o mesmo que foi entregue. */
-    @Query("UPDATE notes SET reminderAt = 0 WHERE id = :id AND reminderAt = :reminderAt")
-    suspend fun clearReminder(id: Long, reminderAt: Long)
+    /** Só muda se o lembrete ainda for o mesmo que foi entregue. */
+    @Query(
+        "UPDATE notes SET reminderAt = :newReminder, snoozeAt = :newSnooze " +
+            "WHERE id = :id AND reminderAt = :reminderAt AND snoozeAt = :snoozeAt",
+    )
+    suspend fun advanceReminder(id: Long, reminderAt: Long, snoozeAt: Long, newReminder: Long, newSnooze: Long)
 
-    @Query("UPDATE notes SET reminderAt = :at, alarm = 1 WHERE id = :id AND deletedAt = 0")
-    suspend fun setAlarm(id: Long, at: Long)
+    /** Com a próxima repetição já marcada, o adiamento fica à parte e não a desloca. */
+    @Query(
+        "UPDATE notes SET alarm = 1, " +
+            "reminderAt = CASE WHEN reminderAt = 0 THEN :at ELSE reminderAt END, " +
+            "snoozeAt = CASE WHEN reminderAt = 0 THEN 0 ELSE :at END WHERE id = :id AND deletedAt = 0",
+    )
+    suspend fun snooze(id: Long, at: Long)
+
+    @Query("SELECT photos FROM notes WHERE photos != ''")
+    suspend fun allPhotos(): List<String>
 
     @Query("UPDATE notes SET deletedAt = :now WHERE id = :id")
     suspend fun moveToTrash(id: Long, now: Long)
 
-    /** Um lembrete que venceu enquanto a nota estava na lixeira não deve tocar atrasado. */
-    @Query(
-        "UPDATE notes SET deletedAt = 0, " +
-            "reminderAt = CASE WHEN reminderAt > :now THEN reminderAt ELSE 0 END WHERE id = :id",
-    )
-    suspend fun restore(id: Long, now: Long)
+    @Query("UPDATE notes SET deletedAt = 0, reminderAt = :reminderAt, snoozeAt = 0 WHERE id = :id")
+    suspend fun restore(id: Long, reminderAt: Long)
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun delete(id: Long)
@@ -63,8 +70,13 @@ interface NoteDao {
 
 @Database(
     entities = [Note::class],
-    version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    version = 5,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
+    ],
 )
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao

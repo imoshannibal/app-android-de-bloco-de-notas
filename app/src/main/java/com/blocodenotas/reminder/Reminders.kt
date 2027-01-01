@@ -52,19 +52,21 @@ class Reminders(
 
     suspend fun sync() = running.withLock {
         val now = System.currentTimeMillis()
-        val (due, upcoming) = repository.withReminder().partition { it.reminderAt <= now }
-        due.forEach { note ->
+        repository.withReminder().forEach { note ->
+            val at = listOf(note.reminderAt, note.snoozeAt).filter { it in 1..now }.maxOrNull() ?: return@forEach
             // Com muito atraso (celular desligado, por exemplo), só avisa.
-            val late = now - note.reminderAt > MAX_RING_DELAY_MS
+            val late = now - at > MAX_RING_DELAY_MS
             if (!note.alarm || late || !canRing() || !ring(note)) notify(note)
-            repository.clearReminder(note)
+            repository.advanceReminder(note, now)
         }
-        schedule(upcoming.firstOrNull())
+        schedule(repository.withReminder().minByOrNull { it.nextAlert() })
     }
+
+    private fun Note.nextAlert() = listOf(reminderAt, snoozeAt).filter { it != 0L }.min()
 
     @SuppressLint("MissingPermission") // canBeExact() verifica.
     private fun schedule(next: Note?) {
-        val at = next?.reminderAt
+        val at = next?.nextAlert()
         val alarm = PendingIntent.getBroadcast(
             context, 0, Intent(context, ReminderReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
         )

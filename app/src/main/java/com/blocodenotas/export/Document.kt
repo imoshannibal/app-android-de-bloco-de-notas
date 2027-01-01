@@ -1,12 +1,16 @@
 package com.blocodenotas.export
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.util.Base64
+import com.blocodenotas.NotesApp
 import com.blocodenotas.R
 import com.blocodenotas.data.Note
 import com.blocodenotas.data.parseChecklist
 import com.blocodenotas.ui.Mood
 import com.blocodenotas.ui.diaryDate
 import com.blocodenotas.ui.fullDate
+import java.io.File
 import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -15,7 +19,7 @@ import java.util.zip.ZipOutputStream
 class DocLine(val text: String, val done: Boolean? = null)
 
 /** Uma nota ou um dia do diário, já pronta para qualquer formato. */
-class DocSection(val title: String?, val subtitle: String, val lines: List<DocLine>)
+class DocSection(val title: String?, val subtitle: String, val lines: List<DocLine>, val photos: List<File> = emptyList())
 
 fun Note.toSection(context: Context): DocSection {
     val lines = when {
@@ -23,11 +27,13 @@ fun Note.toSection(context: Context): DocSection {
         checklist -> parseChecklist(body).filter { it.text.isNotBlank() }.map { DocLine(it.text.trim(), it.done) }
         else -> body.trim().lines().map { DocLine(it.trimEnd()) }
     }
+    val store = (context.applicationContext as NotesApp).photos
+    val photos = photoNames.map(store::file).filter { it.exists() }
     return if (isDiary) {
         val mood = Mood.of(mood)?.let { context.getString(it.label) }.orEmpty()
-        DocSection(diaryDate(diaryDay), mood, lines)
+        DocSection(diaryDate(diaryDay), mood, lines, photos)
     } else {
-        DocSection(title.trim().ifEmpty { null }, fullDate(updatedAt), lines)
+        DocSection(title.trim().ifEmpty { null }, fullDate(updatedAt), lines, photos)
     }
 }
 
@@ -42,7 +48,7 @@ enum class DocFormat(val label: Int, val mime: String, val extension: String) {
         PDF -> writePdf(sections, out)
         WORD -> writeWord(sections, out)
         TXT -> out.write(text(sections).toByteArray())
-        HTML -> out.write(html(sections).toByteArray())
+        HTML -> writeHtml(sections, out)
         MARKDOWN -> out.write(markdown(sections).toByteArray())
     }
 }
@@ -53,9 +59,20 @@ private fun DocLine.withBox() = when (done) {
     false -> "☐ $text"
 }
 
+/** Nos formatos só de texto, as fotos viram uma indicação. */
+private fun DocSection.photoNote() = when (photos.size) {
+    0 -> null
+    1 -> "[1 foto]"
+    else -> "[${photos.size} fotos]"
+}
+
 private fun text(sections: List<DocSection>) = sections.joinToString("\n\n----------\n\n", postfix = "\n") { section ->
     val head = listOfNotNull(section.title, section.subtitle.ifEmpty { null }).joinToString("\n")
-    if (section.lines.isEmpty()) head else head + "\n\n" + section.lines.joinToString("\n") { it.withBox() }
+    listOfNotNull(
+        head,
+        section.lines.ifEmpty { null }?.joinToString("\n") { it.withBox() },
+        section.photoNote(),
+    ).joinToString("\n\n")
 }
 
 private fun markdown(sections: List<DocSection>) = sections.joinToString("\n\n---\n\n", postfix = "\n") { section ->
@@ -74,6 +91,7 @@ private fun markdown(sections: List<DocSection>) = sections.joinToString("\n\n--
                 },
             )
         }
+        section.photoNote()?.let { add("\\$it") }
     }.joinToString("\n\n")
 }
 
@@ -82,20 +100,37 @@ private fun String.escaped() = filter { it >= ' ' || it == '\t' }
     .filterNot { it == '\uFFFE' || it == '\uFFFF' }
     .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-private fun html(sections: List<DocSection>) = buildString {
+/** Grava aos poucos: as fotos vão dentro do arquivo e não caberiam todas na memória. */
+private fun writeHtml(sections: List<DocSection>, out: OutputStream) {
+    fun append(text: String) = out.write(text.toByteArray())
     append("<!DOCTYPE html>\n<html lang=\"pt-BR\">\n<head>\n<meta charset=\"utf-8\">\n")
     append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
     append("<title>${(sections.singleOrNull()?.title ?: "Bloco de Notas").escaped()}</title>\n")
     append("<style>body{font:17px/1.6 system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;color:#101614}")
     append("article{margin-bottom:3rem}h1{line-height:1.2;margin-bottom:.2rem}small{color:#4c5753}")
-    append("p{white-space:pre-wrap;overflow-wrap:anywhere}</style>\n</head>\n<body>\n")
+    append("p{white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%;max-height:90vh;border-radius:12px;margin:.5rem 0}</style>\n</head>\n<body>\n")
     sections.forEach { section ->
         append("<article>\n")
         section.title?.let { append("<h1>${it.escaped()}</h1>\n") }
         if (section.subtitle.isNotEmpty()) append("<small>${section.subtitle.escaped()}</small>\n")
-        append("<p>${section.lines.joinToString("\n") { it.withBox().escaped() }}</p>\n</article>\n")
+        append("<p>${section.lines.joinToString("\n") { it.withBox().escaped() }}</p>\n")
+        section.photos.forEach { photo ->
+            append("<img alt=\"Foto\" src=\"data:image/jpeg;base64,")
+            out.write(Base64.encode(photo.readBytes(), Base64.NO_WRAP))
+            append("\">\n")
+        }
+        append("</article>\n")
     }
     append("</body>\n</html>\n")
+}
+
+/** Tamanho, em pontos, para a foto caber no espaço; null se o arquivo não for legível. */
+internal fun fitPhoto(photo: File, maxWidth: Float, maxHeight: Float): Pair<Float, Float>? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(photo.path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val scale = minOf(maxWidth / bounds.outWidth, maxHeight / bounds.outHeight)
+    return bounds.outWidth * scale to bounds.outHeight * scale
 }
 
 /** Um .docx é um zip com alguns XML; o mínimo abaixo abre no Word, no Google Docs e no LibreOffice. */
@@ -113,11 +148,29 @@ private fun writeWord(sections: List<DocSection>, out: OutputStream) {
         append("</w:p>")
     }
 
+    val photos = mutableListOf<File>()
+    fun picture(number: Int, photo: File): String {
+        val (width, height) = fitPhoto(photo, 480f, 310f) ?: return ""
+        // O Word mede em EMU: 12700 por ponto.
+        val size = """cx="${(width * 12_700).toInt()}" cy="${(height * 12_700).toInt()}""""
+        val drawing = "http://schemas.openxmlformats.org/drawingml/2006"
+        return """<w:p><w:r><w:drawing><wp:inline xmlns:wp="$drawing/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0">""" +
+            """<wp:extent $size/><wp:docPr id="$number" name="Foto $number" descr="Foto"/><a:graphic xmlns:a="$drawing/main">""" +
+            """<a:graphicData uri="$drawing/picture"><pic:pic xmlns:pic="$drawing/picture"><pic:nvPicPr><pic:cNvPr id="$number" name="Foto $number"/>""" +
+            """<pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="foto$number"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>""" +
+            """<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext $size/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>""" +
+            """</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"""
+    }
+
     val body = buildString {
         sections.forEach { section ->
             section.title?.let { append(paragraph(it, "Heading1")) }
             if (section.subtitle.isNotEmpty()) append(paragraph(section.subtitle, "Subtitle"))
             section.lines.forEach { append(paragraph(it.withBox())) }
+            section.photos.forEach { photo ->
+                photos += photo
+                append(picture(photos.size, photo))
+            }
         }
     }
     val styles = """<w:styles xmlns:w="$main"><w:docDefaults><w:rPrDefault><w:rPr>""" +
@@ -140,6 +193,7 @@ private fun writeWord(sections: List<DocSection>, out: OutputStream) {
             """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""" +
                 """<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""" +
                 """<Default Extension="xml" ContentType="application/xml"/>""" +
+                """<Default Extension="jpg" ContentType="image/jpeg"/>""" +
                 """<Override PartName="/word/document.xml" ContentType="$wordType.document.main+xml"/>""" +
                 """<Override PartName="/word/styles.xml" ContentType="$wordType.styles+xml"/></Types>""",
         )
@@ -149,12 +203,20 @@ private fun writeWord(sections: List<DocSection>, out: OutputStream) {
         )
         entry(
             "word/_rels/document.xml.rels",
-            """<Relationships xmlns="$packageRels"><Relationship Id="rId1" Type="$officeRels/styles" Target="styles.xml"/></Relationships>""",
+            """<Relationships xmlns="$packageRels"><Relationship Id="rId1" Type="$officeRels/styles" Target="styles.xml"/>""" +
+                photos.indices.joinToString("") {
+                    """<Relationship Id="foto${it + 1}" Type="$officeRels/image" Target="media/foto${it + 1}.jpg"/>"""
+                } + "</Relationships>",
         )
+        photos.forEachIndexed { index, photo ->
+            zip.putNextEntry(ZipEntry("word/media/foto${index + 1}.jpg"))
+            photo.inputStream().use { it.copyTo(zip) }
+            zip.closeEntry()
+        }
         entry("word/styles.xml", styles)
         entry(
             "word/document.xml",
-            """<w:document xmlns:w="$main"><w:body>$body<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>""" +
+            """<w:document xmlns:w="$main" xmlns:r="$officeRels"><w:body>$body<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>""" +
                 """<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>""",
         )
     }

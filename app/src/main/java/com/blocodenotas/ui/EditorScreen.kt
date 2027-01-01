@@ -1,7 +1,7 @@
 package com.blocodenotas.ui
 
 import android.content.Context
-import android.content.Intent
+import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
@@ -69,11 +69,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ShareCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.blocodenotas.NotesApp
 import com.blocodenotas.R
 import com.blocodenotas.data.Note
+import com.blocodenotas.data.Repeat
 import com.blocodenotas.data.parseChecklist
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -143,6 +146,11 @@ fun EditorScreen(
                                 )
                             }
                         }
+                        AddPhotoButton { uris ->
+                            viewModel.addPhotos(uris) {
+                                Toast.makeText(context.applicationContext, R.string.photo_failed, Toast.LENGTH_LONG).show()
+                            }
+                        }
                         EditorMenu(
                             canShare = !note.isBlank,
                             onSaveAs = { savingAs = true },
@@ -159,13 +167,18 @@ fun EditorScreen(
             ReminderDialog(
                 current = note.reminderAt,
                 currentAlarm = note.alarm,
-                onSet = { at, alarm -> choosingReminder = false; viewModel.setReminder(at, alarm) },
+                currentRepeat = Repeat.of(note.repeatMode),
+                onSet = { at, alarm, repeat -> choosingReminder = false; viewModel.setReminder(at, alarm, repeat) },
                 onDismiss = { choosingReminder = false },
             )
         }
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             if (note.isDiary) DiaryHeader(note.diaryDay) else NoteHeader(note, viewModel::setTitle)
-            if (note.reminderAt != 0L) ReminderChip(note.reminderAt, note.alarm, onClick = { choosingReminder = true })
+            if (note.reminderAt != 0L) ReminderChip(note, onClick = { choosingReminder = true })
+            val photos = note.photoNames
+            if (photos.isNotEmpty() || viewModel.addingPhotos > 0) {
+                PhotoStrip(photos, viewModel.addingPhotos > 0, viewModel::removePhoto, Modifier.padding(top = 14.dp))
+            }
             if (note.checklist) ChecklistEditor(
                 items = parseChecklist(note.body),
                 onChange = viewModel::setItems,
@@ -252,14 +265,14 @@ private fun EditorMenu(canShare: Boolean, onSaveAs: () -> Unit, onShare: () -> U
 }
 
 @Composable
-private fun ReminderChip(at: Long, alarm: Boolean, onClick: () -> Unit) {
+private fun ReminderChip(note: Note, onClick: () -> Unit) {
     val content = MaterialTheme.colorScheme.onSurface
     AssistChip(
         onClick = onClick,
-        label = { Text(momentLabel(at)) },
+        label = { Text(reminderLabel(note)) },
         leadingIcon = {
             val size = Modifier.size(18.dp)
-            if (alarm) Icon(painterResource(R.drawable.ic_alarm), stringResource(R.string.alarm), size)
+            if (note.alarm) Icon(painterResource(R.drawable.ic_alarm), stringResource(R.string.alarm), size)
             else Icon(Icons.Default.Notifications, contentDescription = null, size)
         },
         modifier = Modifier.padding(start = 24.dp, top = 6.dp, end = 24.dp),
@@ -365,9 +378,11 @@ private const val HINT_ALPHA = 0.6f
 
 private fun Context.share(note: Note) {
     val heading = if (note.isDiary) diaryDate(note.diaryDay) else note.title.trim()
-    val send = Intent(Intent.ACTION_SEND)
-        .setType("text/plain")
-        .putExtra(Intent.EXTRA_SUBJECT, heading)
-        .putExtra(Intent.EXTRA_TEXT, listOf(heading, note.plainBody).filter { it.isNotBlank() }.joinToString("\n\n"))
-    startActivity(Intent.createChooser(send, null))
+    val photos = (applicationContext as NotesApp).photos
+    val builder = ShareCompat.IntentBuilder(this)
+        .setType(if (note.photos.isEmpty()) "text/plain" else "image/jpeg")
+        .setSubject(heading)
+        .setText(listOf(heading, note.plainBody).filter { it.isNotBlank() }.joinToString("\n\n"))
+    note.photoNames.map(photos::file).filter { it.exists() }.forEach { builder.addStream(photos.shareUri(it)) }
+    builder.startChooser()
 }

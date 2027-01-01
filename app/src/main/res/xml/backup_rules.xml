@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mesmas regras de data_extraction_rules.xml, para Android 11 e anteriores. -->
+<full-backup-content>
+    <exclude domain="file" path="photos/" />
+    <exclude domain="sharedpref" path="auto_backup.xml" />
+</full-backup-content>

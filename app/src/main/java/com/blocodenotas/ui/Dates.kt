@@ -3,6 +3,8 @@ package com.blocodenotas.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.blocodenotas.R
+import com.blocodenotas.data.Note
+import com.blocodenotas.data.Repeat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -36,6 +38,13 @@ fun dayLabel(millis: Long): String {
 
 /** "14:05". */
 fun timeLabel(millis: Long): String = time.format(local(millis))
+
+/** "Hoje, 09:00 · Todo dia". */
+@Composable
+fun reminderLabel(note: Note): String {
+    val repeat = Repeat.of(note.repeatMode)
+    return momentLabel(note.reminderAt) + if (repeat == Repeat.NEVER) "" else " · " + stringResource(repeat.label)
+}
 
 @Composable
 fun momentLabel(millis: Long): String =

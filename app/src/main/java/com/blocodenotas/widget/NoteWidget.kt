@@ -98,7 +98,7 @@ class NoteWidget : AppWidgetProvider() {
                 } else {
                     setTextViewText(R.id.widget_note_title, note.title.trim())
                 }
-                setTextViewText(R.id.widget_note_body, note.plainBody)
+                setTextViewText(R.id.widget_note_body, if (note.title.isBlank()) note.headline else note.plainBody)
                 setInt(R.id.widget_note_body, "setMaxLines", lines)
                 setOnClickPendingIntent(android.R.id.background, openNote(context, note.id))
             }

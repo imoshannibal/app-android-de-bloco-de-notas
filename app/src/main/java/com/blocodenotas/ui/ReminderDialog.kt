@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +20,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -34,8 +38,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +50,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.blocodenotas.NotesApp
 import com.blocodenotas.R
+import com.blocodenotas.data.Repeat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -60,12 +65,19 @@ private fun LocalDateTime.toMillis() = atZone(ZoneId.systemDefault()).toInstant(
 /** O calendário do Material trabalha com a meia-noite em UTC. */
 private fun LocalDate.toPickerMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
-/** @param onSet recebe o momento escolhido (0 para remover o lembrete) e se ele toca como alarme. */
+/** @param onSet recebe o momento escolhido (0 para remover o lembrete) e se ele toca como alarme e como se repete. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReminderDialog(current: Long, currentAlarm: Boolean, onSet: (Long, Boolean) -> Unit, onDismiss: () -> Unit) {
+fun ReminderDialog(
+    current: Long,
+    currentAlarm: Boolean,
+    currentRepeat: Repeat,
+    onSet: (Long, Boolean, Repeat) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var step by rememberSaveable { mutableStateOf(Step.OPTIONS) }
     var alarm by rememberSaveable { mutableStateOf(currentAlarm) }
+    var repeat by rememberSaveable { mutableStateOf(if (current == 0L) Repeat.NEVER else currentRepeat) }
     val start = remember {
         if (current > System.currentTimeMillis()) {
             Instant.ofEpochMilli(current).atZone(ZoneId.systemDefault()).toLocalDateTime()
@@ -89,7 +101,9 @@ fun ReminderDialog(current: Long, currentAlarm: Boolean, onSet: (Long, Boolean) 
             current = current,
             alarm = alarm,
             onAlarmChange = { alarm = it },
-            onSet = { onSet(it, alarm) },
+            repeat = repeat,
+            onRepeatChange = { repeat = it },
+            onSet = { onSet(it, alarm, repeat) },
             onChoose = { step = Step.DATE },
             onDismiss = onDismiss,
         )
@@ -121,7 +135,7 @@ fun ReminderDialog(current: Long, currentAlarm: Boolean, onSet: (Long, Boolean) 
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { onSet(chosen, alarm) }, enabled = !past) { Text(stringResource(R.string.set)) }
+                    TextButton(onClick = { onSet(chosen, alarm, repeat) }, enabled = !past) { Text(stringResource(R.string.set)) }
                 },
                 dismissButton = {
                     TextButton(onClick = { step = Step.DATE }) { Text(stringResource(R.string.back)) }
@@ -137,6 +151,8 @@ private fun ReminderOptions(
     current: Long,
     alarm: Boolean,
     onAlarmChange: (Boolean) -> Unit,
+    repeat: Repeat,
+    onRepeatChange: (Repeat) -> Unit,
     onSet: (Long) -> Unit,
     onChoose: () -> Unit,
     onDismiss: () -> Unit,
@@ -185,6 +201,13 @@ private fun ReminderOptions(
                         )
                     }
                 }
+                Choice(
+                    label = stringResource(R.string.repeat),
+                    options = Repeat.entries.map { stringResource(it.label) },
+                    selected = repeat.ordinal,
+                    onSelect = { onRepeatChange(Repeat.entries[it]) },
+                )
+                HorizontalDivider()
                 // Sem as permissões o alarme não tocaria: primeiro elas, depois o horário.
                 val ready = !alarm || (canNotify && exact)
                 if (ready && current > System.currentTimeMillis()) {
@@ -224,6 +247,25 @@ private fun ReminderOptions(
             if (current != 0L) TextButton(onClick = { onSet(0L) }) { Text(stringResource(R.string.remove)) }
         },
     )
+}
+
+/** Linha com a opção atual à direita, que abre as outras em um menu. */
+@Composable
+private fun Choice(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Option(label, options[selected] + " ▾") { open = true }
+        Box(Modifier.align(Alignment.BottomEnd)) { ChoiceMenu(open, options, onDismiss = { open = false }, onSelect) }
+    }
+}
+
+@Composable
+internal fun ChoiceMenu(open: Boolean, options: List<String>, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
+    DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
+        options.forEachIndexed { index, option ->
+            DropdownMenuItem(text = { Text(option) }, onClick = { onDismiss(); onSelect(index) })
+        }
+    }
 }
 
 @Composable

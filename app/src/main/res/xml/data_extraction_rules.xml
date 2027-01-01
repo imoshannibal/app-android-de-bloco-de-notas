@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O backup na nuvem do Android aceita até 25 MB por app; com as fotos, ele falharia
+     inteiro e as notas ficariam sem cópia. A transferência direta entre aparelhos as leva. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="photos/" />
+        <exclude domain="sharedpref" path="auto_backup.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="auto_backup.xml" />
+    </device-transfer>
+</data-extraction-rules>

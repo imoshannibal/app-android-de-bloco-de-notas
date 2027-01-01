@@ -43,7 +43,8 @@ class NoteRepository(private val dao: NoteDao, val scope: CoroutineScope) {
     }
 
     suspend fun restore(note: Note) {
-        dao.restore(note.id, System.currentTimeMillis())
+        // Um lembrete que venceu enquanto a nota estava na lixeira não deve tocar atrasado.
+        dao.restore(note.id, note.reminderAfter(System.currentTimeMillis()))
         if (_lastDeleted.value?.id == note.id) _lastDeleted.value = null
     }
 
@@ -59,17 +60,26 @@ class NoteRepository(private val dao: NoteDao, val scope: CoroutineScope) {
     suspend fun purgeOldTrash() = dao.purgeTrash(System.currentTimeMillis() - TRASH_DAYS * DAY_MS)
 
     suspend fun withReminder(): List<Note> = dao.withReminder()
-    suspend fun clearReminder(note: Note) = dao.clearReminder(note.id, note.reminderAt)
 
-    suspend fun snooze(id: Long, minutes: Int) = dao.setAlarm(id, System.currentTimeMillis() + minutes * 60_000L)
+    /** Depois de entregue: passa para a próxima repetição ou limpa o lembrete. */
+    suspend fun advanceReminder(note: Note, now: Long) = dao.advanceReminder(
+        note.id, note.reminderAt, note.snoozeAt,
+        newReminder = note.reminderAfter(now),
+        newSnooze = if (note.snoozeAt > now) note.snoozeAt else 0,
+    )
+
+    /** Fotos em uso, inclusive na lixeira. */
+    suspend fun usedPhotos(): Set<String> = dao.allPhotos().flatMapTo(HashSet()) { it.split('\n') }
+
+    suspend fun snooze(id: Long, minutes: Int) = dao.snooze(id, System.currentTimeMillis() + minutes * 60_000L)
 
     /** Acrescenta as notas do backup, pulando as que já existem com o mesmo conteúdo. */
     suspend fun import(imported: List<Note>): ImportResult {
-        fun Note.content() = listOf(title, body, checklist, diaryDay, mood)
+        fun Note.content() = listOf(title, body, checklist, diaryDay, mood, photos)
         val known = everything().mapTo(HashSet()) { it.content() }
         val new = imported.filter { !it.isBlank && known.add(it.content()) }
         val now = System.currentTimeMillis()
-        dao.insertAll(new.map { it.copy(id = 0, deletedAt = 0, reminderAt = if (it.reminderAt > now) it.reminderAt else 0) })
+        dao.insertAll(new.map { it.copy(id = 0, deletedAt = 0, reminderAt = it.reminderAfter(now), snoozeAt = 0) })
         return ImportResult(new.size, imported.size - new.size)
     }
 

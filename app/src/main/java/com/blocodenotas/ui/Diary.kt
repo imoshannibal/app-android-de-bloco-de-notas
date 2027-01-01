@@ -43,3 +43,9 @@ fun diarySubheading(epochDay: Long): String =
 
 /** "qui". */
 fun diaryWeekday(epochDay: Long): String = shortWeekday.format(LocalDate.ofEpochDay(epochDay)).trimEnd('.')
+
+private val monthShort = DateTimeFormatter.ofPattern("MMM", portuguese)
+
+/** "nov/26". */
+fun diaryMonth(epochDay: Long): String =
+    LocalDate.ofEpochDay(epochDay).let { monthShort.format(it).trimEnd('.') + "/%02d".format(it.year % 100) }

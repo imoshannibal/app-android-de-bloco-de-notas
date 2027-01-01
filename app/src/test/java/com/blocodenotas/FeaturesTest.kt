@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -110,7 +111,7 @@ class FeaturesTest {
         openApp().use {
             clickText("Aberta")
             rule.waitUntilAtLeastOneExists(hasSetTextAction() and hasText("corpo"), 5_000)
-            runBlocking { app.repository.clearReminder(app.repository.get(id)!!) }
+            runBlocking { app.repository.advanceReminder(app.repository.get(id)!!, now + 999_999_999_999L) }
             rule.onNode(hasSetTextAction() and hasText("corpo")).performTextInput("mais ")
             clickIcon("Voltar")
             waitStored { it.single().body.contains("mais") }
@@ -143,12 +144,12 @@ class FeaturesTest {
             clickIcon("Mais opções")
             clickText("Configurações")
             waitText("Bloquear o app")
-            rule.onNode(isToggleable()).performClick()
+            lockSwitch().performClick()
             waitText("Primeiro defina uma senha de tela no seu celular.")
-            rule.onNode(isToggleable()).assertIsOff()
+            lockSwitch().assertIsOff()
 
             keyguard.setIsDeviceSecure(true)
-            rule.onNode(isToggleable()).performClick().assertIsOn()
+            lockSwitch().performClick().assertIsOn()
             screenshot("configuracoes")
             assertNull("não bloqueia quem acabou de ativar", shadowOf(app).nextStartedActivity?.takeIf { it.isLock() })
             assertEquals(0, ListWidgetFactory(app).apply { onDataSetChanged() }.count)
@@ -171,6 +172,8 @@ class FeaturesTest {
     }
 
     private fun android.content.Intent.isLock() = component?.className == LockActivity::class.java.name
+
+    private fun lockSwitch() = rule.onNode(isToggleable() and hasText("Bloquear o app")).performScrollTo()
 
     @Test
     fun telaDeBloqueioLiberaSoComConfirmacao() {

@@ -26,6 +26,14 @@ data class Note(
     @ColumnInfo(defaultValue = "0") val mood: Int = 0,
     /** O lembrete toca como alarme, em vez de só notificar. */
     @ColumnInfo(defaultValue = "0") val alarm: Boolean = false,
+    /** Repetição do lembrete (Repeat.id). */
+    @ColumnInfo(defaultValue = "0") val repeatMode: Int = 0,
+    /** Dia do mês escolhido para a repetição mensal; os meses curtos usam o último dia. */
+    @ColumnInfo(defaultValue = "0") val repeatDay: Int = 0,
+    /** Toque adiado de um lembrete que já tem a próxima vez em [reminderAt]; 0 = nenhum. */
+    @ColumnInfo(defaultValue = "0") val snoozeAt: Long = 0,
+    /** Nomes dos arquivos em PhotoStore, um por linha. */
+    @ColumnInfo(defaultValue = "") val photos: String = "",
 ) {
     /** Corpo como texto para leitura, com as caixinhas desenhadas. */
     val plainBody: String
@@ -33,12 +41,20 @@ data class Note(
             .filter { it.text.isNotBlank() }
             .joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.text.trim() }
 
-    val isBlank: Boolean get() = title.isBlank() && plainBody.isEmpty() && mood == 0
+    val photoNames: List<String> get() = photos.split('\n').filter { it.isNotEmpty() }
+
+    val isBlank: Boolean get() = title.isBlank() && plainBody.isEmpty() && mood == 0 && photos.isEmpty()
 
     val isDiary: Boolean get() = diaryDay != 0L
 
     /** Texto de destaque: sem título, a própria nota ocupa o lugar dele. */
-    val headline: String get() = title.ifBlank { plainBody }.trim()
+    val headline: String get() = title.ifBlank { plainBody }.trim().ifEmpty {
+        when (photoNames.size) {
+            0 -> ""
+            1 -> "Foto"
+            else -> "Fotos"
+        }
+    }
 
     /** Texto abaixo do destaque; vazio quando não há mais nada a mostrar. */
     val excerpt: String get() = if (title.isBlank()) "" else plainBody
@@ -50,12 +66,15 @@ private val diacritics = Regex("\\p{Mn}+")
 private fun String.normalized(): String =
     Normalizer.normalize(this, Normalizer.Form.NFD).replace(diacritics, "").lowercase()
 
-/** Mantém as notas que contêm todas as palavras da pesquisa. */
-fun List<Note>.search(query: String): List<Note> {
+/**
+ * Mantém as notas que contêm todas as palavras da pesquisa.
+ * @param extra texto que também conta, além do título e do corpo.
+ */
+fun List<Note>.search(query: String, extra: (Note) -> String = { "" }): List<Note> {
     val words = query.normalized().split(' ').filter { it.isNotBlank() }
     if (words.isEmpty()) return this
     return filter { note ->
-        val text = "${note.title}\n${note.plainBody}".normalized()
+        val text = "${note.title}\n${note.plainBody}\n${extra(note)}".normalized()
         words.all { it in text }
     }
 }

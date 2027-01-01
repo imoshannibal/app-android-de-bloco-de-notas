@@ -1,6 +1,8 @@
 package com.blocodenotas.ui
 
+import android.net.Uri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -12,11 +14,15 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.blocodenotas.NotesApp
-import com.blocodenotas.data.Note
 import com.blocodenotas.data.CheckItem
+import com.blocodenotas.data.Note
 import com.blocodenotas.data.NoteRepository
+import com.blocodenotas.data.Repeat
 import com.blocodenotas.data.toBody
 import com.blocodenotas.data.toggleChecklist
+import com.blocodenotas.photo.PhotoStore
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
@@ -28,6 +34,7 @@ import kotlinx.coroutines.sync.withLock
 /** Edita uma nota (id 0 = nova) e a salva sozinho, sem botão "Salvar". */
 class EditorViewModel(
     private val repository: NoteRepository,
+    private val photos: PhotoStore,
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
@@ -67,10 +74,39 @@ class EditorViewModel(
     suspend fun awaitNote(): Note = snapshotFlow { note }.filterNotNull().first()
 
     /** @param at momento do aviso, ou 0 para remover. */
-    fun setReminder(at: Long, alarm: Boolean) {
-        edit { it.copy(reminderAt = at, alarm = alarm) }
+    fun setReminder(at: Long, alarm: Boolean, repeat: Repeat) {
+        edit {
+            // Manter o horário em fevereiro não pode transformar o dia 31 em 28.
+            val sameMonthly = at == it.reminderAt && it.repeatMode == Repeat.MONTHLY.id && it.repeatDay != 0
+            val day = if (sameMonthly) it.repeatDay
+            else Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).dayOfMonth
+            it.copy(reminderAt = at, alarm = alarm, repeatMode = repeat.id, repeatDay = day, snoozeAt = 0)
+        }
         save()
     }
+
+    /** Fotos ainda sendo copiadas. */
+    var addingPhotos by mutableIntStateOf(0)
+        private set
+
+    /** Continua mesmo se a pessoa sair da tela antes de a cópia terminar. */
+    fun addPhotos(sources: List<Uri>, onFailure: () -> Unit) {
+        repository.scope.launch {
+            awaitNote()
+            addingPhotos += sources.size
+            var failed = false
+            sources.forEach { source ->
+                val name = photos.add(source)
+                addingPhotos--
+                if (name == null) failed = true
+                else note = note?.let { it.copy(photos = (it.photoNames + name).joinToString("\n")) }
+            }
+            writes.withLock { persist() }
+            if (failed) onFailure()
+        }
+    }
+
+    fun removePhoto(name: String) = edit { it.copy(photos = (it.photoNames - name).joinToString("\n")) }
 
     private fun edit(change: (Note) -> Note) {
         note = change(note ?: return)
@@ -88,15 +124,13 @@ class EditorViewModel(
     private suspend fun persist() {
         val current = note ?: return
         if (deleted || current == stored || (current.id == 0L && current.isBlank)) return
-        val textChanged = current.title != stored.title || current.body != stored.body
+        val textChanged = current.title != stored.title || current.body != stored.body || current.photos != stored.photos
         val updatedAt = if (textChanged) System.currentTimeMillis() else current.updatedAt
-        // Se o lembrete tocou com o editor aberto, ele já foi limpo no banco: não o recoloca.
-        val reminderAt = if (current.id != 0L && current.reminderAt == stored.reminderAt) {
-            repository.get(current.id)?.reminderAt ?: 0L
-        } else {
-            current.reminderAt
-        }
-        val saving = current.copy(updatedAt = updatedAt, reminderAt = reminderAt)
+        // Se o lembrete tocou com o editor aberto, ele já avançou no banco: não o recoloca.
+        val inDatabase = if (current.id != 0L && current.reminderAt == stored.reminderAt) repository.get(current.id) else null
+        val reminderAt = (inDatabase ?: current).reminderAt
+        val snoozeAt = (inDatabase ?: current).snoozeAt
+        val saving = current.copy(updatedAt = updatedAt, reminderAt = reminderAt, snoozeAt = snoozeAt)
         val id = repository.save(saving)
         stored = saving.copy(id = id)
         // O usuário pode ter continuado a digitar durante a gravação.
@@ -105,6 +139,7 @@ class EditorViewModel(
                 id = id,
                 updatedAt = updatedAt,
                 reminderAt = if (it.reminderAt == current.reminderAt) reminderAt else it.reminderAt,
+                snoozeAt = if (it.reminderAt == current.reminderAt) snoozeAt else it.snoozeAt,
             )
         }
         savedState[NOTE_ID] = id
@@ -141,7 +176,8 @@ class EditorViewModel(
 
         val Factory = viewModelFactory {
             initializer {
-                EditorViewModel((this[APPLICATION_KEY] as NotesApp).repository, createSavedStateHandle())
+                val app = this[APPLICATION_KEY] as NotesApp
+                EditorViewModel(app.repository, app.photos, createSavedStateHandle())
             }
         }
     }

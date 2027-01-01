@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.blocodenotas.NotesApp
 import com.blocodenotas.R
 import com.blocodenotas.data.Note
+import com.blocodenotas.data.search
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -76,6 +77,14 @@ fun DiaryScreen(onOpen: (Long, Long) -> Unit, menu: @Composable () -> Unit, bott
     val entries = loaded.orEmpty()
     // Uma página por dia; se um backup trouxer outra do mesmo dia, o calendário abre a mais recente.
     val byDay = remember(entries) { entries.asReversed().associateBy { it.diaryDay } }
+    val context = LocalContext.current
+    var query by rememberSaveable { mutableStateOf("") }
+    val searching = query.isNotBlank()
+    // A data e o humor também contam: "praia novembro", "ótimo".
+    val found = remember(entries, query) {
+        if (!searching) emptyList()
+        else entries.search(query) { diaryDate(it.diaryDay) + " " + Mood.of(it.mood)?.let { m -> context.getString(m.label) }.orEmpty() }
+    }
     val open = { day: Long -> onOpen(byDay[day]?.id ?: 0L, day) }
 
     Scaffold(
@@ -117,35 +126,53 @@ fun DiaryScreen(onOpen: (Long, Long) -> Unit, menu: @Composable () -> Unit, bott
     ) { padding ->
         if (loaded == null) return@Scaffold
         val ofMonth = entries.filter { YearMonth.from(LocalDate.ofEpochDay(it.diaryDay)) == month }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                top = padding.calculateTopPadding(),
-                end = 16.dp,
-                bottom = padding.calculateBottomPadding() + 96.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(key = "calendar") {
-                Calendar(month, today, byDay, onMonth = { shownMonth = it.toString() }, onDay = open)
-            }
-            if (ofMonth.isEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        stringResource(R.string.diary_empty),
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+        Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+            SearchField(
+                hint = stringResource(R.string.search_diary_hint),
+                query = query,
+                onQueryChange = { query = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = 10.dp,
+                    end = 16.dp,
+                    bottom = padding.calculateBottomPadding() + 96.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (searching) {
+                    if (found.isEmpty()) item(key = "nothing") { Hint(stringResource(R.string.no_results, query.trim())) }
+                    items(found, key = { it.id }) { entry ->
+                        DiaryCard(entry, onClick = { onOpen(entry.id, entry.diaryDay) }, Modifier.animateItem(), showMonth = true)
+                    }
+                    return@LazyColumn
                 }
-            }
-            items(ofMonth, key = { it.id }) { entry ->
-                DiaryCard(entry, onClick = { onOpen(entry.id, entry.diaryDay) }, Modifier.animateItem())
+                item(key = "calendar") {
+                    Calendar(month, today, byDay, onMonth = { shownMonth = it.toString() }, onDay = open)
+                }
+                if (ofMonth.isEmpty()) {
+                    item(key = "empty") { Hint(stringResource(R.string.diary_empty)) }
+                }
+                items(ofMonth, key = { it.id }) { entry ->
+                    DiaryCard(entry, onClick = { onOpen(entry.id, entry.diaryDay) }, Modifier.animateItem())
+                }
             }
         }
     }
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(
+        text,
+        modifier = Modifier.fillMaxWidth().padding(24.dp),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable
@@ -234,7 +261,7 @@ private fun Day(date: LocalDate, today: LocalDate, entry: Note?, onClick: () -> 
 }
 
 @Composable
-private fun DiaryCard(entry: Note, onClick: () -> Unit, modifier: Modifier) {
+private fun DiaryCard(entry: Note, onClick: () -> Unit, modifier: Modifier, showMonth: Boolean = false) {
     val content = MaterialTheme.colorScheme.onSurface
     val mood = Mood.of(entry.mood)
     Surface(
@@ -244,28 +271,33 @@ private fun DiaryCard(entry: Note, onClick: () -> Unit, modifier: Modifier) {
         color = noteColor(entry.color),
         contentColor = content,
     ) {
-        Row(Modifier.padding(16.dp)) {
-            Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column {
+            val photos = entry.photoNames
+            if (photos.isNotEmpty()) PhotoCover(photos)
+            Row(Modifier.padding(16.dp)) {
+                Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        LocalDate.ofEpochDay(entry.diaryDay).dayOfMonth.toString(),
+                        style = MaterialTheme.typography.headlineMedium,
+                    )
+                    Text(
+                        if (showMonth) diaryMonth(entry.diaryDay) else diaryWeekday(entry.diaryDay),
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                        color = content.copy(alpha = SECONDARY_ALPHA),
+                    )
+                }
                 Text(
-                    LocalDate.ofEpochDay(entry.diaryDay).dayOfMonth.toString(),
-                    style = MaterialTheme.typography.headlineMedium,
+                    entry.plainBody.ifEmpty { mood?.let { stringResource(it.label) }.orEmpty() },
+                    modifier = Modifier.weight(1f).padding(start = 12.dp, top = 6.dp, end = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 5,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    diaryWeekday(entry.diaryDay),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = content.copy(alpha = SECONDARY_ALPHA),
-                )
-            }
-            Text(
-                entry.plainBody.ifEmpty { mood?.let { stringResource(it.label) }.orEmpty() },
-                modifier = Modifier.weight(1f).padding(start = 12.dp, top = 6.dp, end = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 5,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (mood != null) {
-                val label = stringResource(mood.label)
-                Text(mood.emoji, Modifier.semantics { contentDescription = label }, fontSize = 24.sp)
+                if (mood != null) {
+                    val label = stringResource(mood.label)
+                    Text(mood.emoji, Modifier.semantics { contentDescription = label }, fontSize = 24.sp)
+                }
             }
         }
     }

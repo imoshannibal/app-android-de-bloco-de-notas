@@ -1,8 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+}
+
+// Chave de publicação: fica fora do repositório. O arquivo tem storeFile, storePassword, keyAlias e keyPassword.
+val keystore = Properties().apply {
+    val path = providers.gradleProperty("keystoreProperties").orNull ?: "keystore.properties"
+    rootProject.file(path).takeIf { it.exists() }?.inputStream()?.use(::load)
 }
 
 android {
@@ -13,12 +21,25 @@ android {
         applicationId = "com.blocodenotas"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
+    }
+
+    signingConfigs {
+        if (!keystore.isEmpty) {
+            create("release") {
+                storeFile = rootProject.file(keystore.getProperty("storeFile"))
+                storePassword = keystore.getProperty("storePassword")
+                keyAlias = keystore.getProperty("keyAlias")
+                keyPassword = keystore.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
+            // Sem a chave, o APK sai sem assinatura.
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

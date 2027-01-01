@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,14 +39,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.blocodenotas.NotesApp
 import com.blocodenotas.R
-import com.blocodenotas.data.Backup
+import com.blocodenotas.backup.AutoBackup
+import com.blocodenotas.backup.BackupFile
 import com.blocodenotas.data.InvalidBackupException
+import java.io.IOException
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.time.LocalDate
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
@@ -62,7 +65,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
     }
 
-    val export = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
+    val export = rememberLauncherForActivityResult(CreateDocument("application/zip")) { uri ->
         if (uri != null) runAndReport { app.exportTo(uri) }
     }
     val import = rememberLauncherForActivityResult(OpenDocument()) { uri ->
@@ -105,7 +108,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         stringResource(R.string.export_info),
                         Modifier.clickable {
                             app.lock.expectReturn()
-                            export.launch("bloco-de-notas-${LocalDate.now()}.json")
+                            export.launch("bloco-de-notas-${LocalDate.now()}.zip")
                         },
                     )
                     Setting(
@@ -113,12 +116,14 @@ fun SettingsScreen(onBack: () -> Unit) {
                         stringResource(R.string.import_info),
                         Modifier.clickable {
                             app.lock.expectReturn()
-                            // Muitos gerenciadores de arquivos não reconhecem o tipo JSON.
+                            // Muitos gerenciadores de arquivos não reconhecem o tipo do arquivo.
                             import.launch(arrayOf("*/*"))
                         },
                     )
                 }
             }
+            Section(stringResource(R.string.auto_backup))
+            AutoBackupSettings(app)
             Section(stringResource(R.string.documents))
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column {
@@ -153,6 +158,75 @@ fun SettingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
+private fun AutoBackupSettings(app: NotesApp) {
+    val backup = app.autoBackup
+    val state by backup.state.collectAsStateWithLifecycle()
+    val folder = state.folder
+    var choosingDays by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun work(action: suspend () -> Unit) {
+        scope.launch {
+            running = true
+            // No escopo do processo: a cópia termina mesmo se a pessoa sair da tela.
+            app.repository.scope.launch { action() }.join()
+            running = false
+        }
+    }
+    val picker = rememberLauncherForActivityResult(OpenDocumentTree()) { uri ->
+        if (uri != null) work { backup.enable(uri) }
+    }
+    fun chooseFolder() {
+        app.lock.expectReturn()
+        picker.launch(null)
+    }
+
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column {
+            Setting(
+                stringResource(R.string.auto_backup_switch),
+                stringResource(R.string.auto_backup_info, AutoBackup.KEEP),
+                Modifier.toggleable(folder != null, role = Role.Switch) { if (it) chooseFolder() else backup.disable() },
+            ) { Switch(checked = folder != null, onCheckedChange = null) }
+            if (folder != null) {
+                val periods = listOf(1 to R.string.repeat_daily, 7 to R.string.repeat_weekly, 30 to R.string.repeat_monthly)
+                Box {
+                    Setting(
+                        stringResource(R.string.auto_backup_period),
+                        stringResource(periods.first { it.first == state.days }.second),
+                        Modifier.clickable { choosingDays = true },
+                    )
+                    ChoiceMenu(choosingDays, periods.map { stringResource(it.second) }, { choosingDays = false }) {
+                        backup.setDays(periods[it].first)
+                    }
+                }
+                Setting(
+                    stringResource(R.string.auto_backup_folder),
+                    folderName(folder),
+                    Modifier.clickable { chooseFolder() },
+                )
+                Setting(
+                    stringResource(R.string.auto_backup_now),
+                    when {
+                        running -> stringResource(R.string.auto_backup_running)
+                        state.failed -> stringResource(R.string.auto_backup_failed)
+                        state.lastAt == 0L -> stringResource(R.string.auto_backup_none)
+                        else -> stringResource(R.string.auto_backup_last, momentLabel(state.lastAt))
+                    },
+                    Modifier.clickable(enabled = !running) { work { backup.run(force = true) } },
+                )
+            }
+        }
+    }
+}
+
+/** "primary:Documents/Notas" vira "Documents/Notas". */
+private fun folderName(uri: String): String {
+    val id = Uri.parse(uri).lastPathSegment.orEmpty()
+    return id.substringAfter(':').ifEmpty { id }
+}
+
+@Composable
 private fun Section(title: String) {
     Text(
         title,
@@ -183,7 +257,7 @@ suspend fun NotesApp.exportTo(uri: Uri): String {
     val notes = repository.everything().filterNot { it.isBlank }
     val saved = withContext(Dispatchers.IO) {
         fileOperation {
-            contentResolver.openOutputStream(uri, "wt")?.use { it.write(Backup.write(notes).toByteArray()) }
+            contentResolver.openOutputStream(uri, "wt")?.use { BackupFile.write(notes, photos::file, it) }
                 ?: throw IOException()
         }
     }
@@ -196,9 +270,7 @@ suspend fun NotesApp.importFrom(uri: Uri): String {
     val notes = try {
         withContext(Dispatchers.IO) {
             fileOperation {
-                val json = contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-                    ?: throw IOException()
-                Backup.read(json)
+                contentResolver.openInputStream(uri)?.use { BackupFile.read(it, photos::file) } ?: throw IOException()
             }
         } ?: return getString(R.string.import_failed)
     } catch (_: InvalidBackupException) {
@@ -215,6 +287,6 @@ internal inline fun <T : Any> fileOperation(block: () -> T): T? = try {
     block()
 } catch (_: IOException) {
     null
-} catch (_: SecurityException) {
+} catch (_: RuntimeException) { // Permissão retirada, pasta apagada: cada provedor falha de um jeito.
     null
 }

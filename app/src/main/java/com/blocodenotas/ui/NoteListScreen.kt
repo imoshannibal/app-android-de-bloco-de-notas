@@ -124,6 +124,7 @@ fun NoteListScreen(
             ),
         ) {
             SearchField(
+                hint = stringResource(R.string.search_hint),
                 query = viewModel.query,
                 onQueryChange = { viewModel.query = it },
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
@@ -166,12 +167,12 @@ private fun ListTitle(count: Int) {
 }
 
 @Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier) {
+internal fun SearchField(hint: String, query: String, onQueryChange: (String) -> Unit, modifier: Modifier) {
     TextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier,
-        placeholder = { Text(stringResource(R.string.search_hint)) },
+        placeholder = { Text(hint) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {
@@ -274,52 +275,59 @@ private fun NoteCard(
             color = noteColor(note.color),
             contentColor = content,
         ) {
-            Column(Modifier.padding(18.dp)) {
-                Text(
-                    text = note.headline,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (note.excerpt.isNotEmpty()) {
-                    Text(
-                        text = note.excerpt,
-                        modifier = Modifier.padding(top = 8.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 7,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (note.reminderAt != 0L) {
-                    Row(
-                        modifier = Modifier.padding(top = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val size = Modifier.size(16.dp)
-                        if (note.alarm) Icon(painterResource(R.drawable.ic_alarm), stringResource(R.string.alarm), size)
-                        else Icon(Icons.Default.Notifications, stringResource(R.string.reminder), size)
-                        Text(momentLabel(note.reminderAt), style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = dayLabel(note.updatedAt),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = content.copy(alpha = SECONDARY_ALPHA),
-                    )
-                    if (note.pinned) {
-                        Icon(
-                            painterResource(R.drawable.ic_pin),
-                            contentDescription = stringResource(R.string.pinned),
-                            modifier = Modifier.size(16.dp).rotate(30f),
+            Column {
+                val photos = note.photoNames
+                if (photos.isNotEmpty()) PhotoCover(photos)
+                Column(Modifier.padding(18.dp)) {
+                    // Só com fotos, a capa já diz tudo.
+                    if (note.title.isNotBlank() || note.plainBody.isNotEmpty()) {
+                        Text(
+                            text = note.headline,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
+                    if (note.excerpt.isNotEmpty()) {
+                        Text(
+                            text = note.excerpt,
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 7,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (note.reminderAt != 0L) {
+                        Row(
+                            modifier = Modifier.padding(top = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val size = Modifier.size(16.dp)
+                            if (note.alarm) Icon(painterResource(R.drawable.ic_alarm), stringResource(R.string.alarm), size)
+                            else Icon(Icons.Default.Notifications, stringResource(R.string.reminder), size)
+                            Text(reminderLabel(note), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = dayLabel(note.updatedAt),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = content.copy(alpha = SECONDARY_ALPHA),
+                        )
+                        if (note.pinned) {
+                            Icon(
+                                painterResource(R.drawable.ic_pin),
+                                contentDescription = stringResource(R.string.pinned),
+                                modifier = Modifier.size(16.dp).rotate(30f),
+                            )
+                        }
+                        }
+            }
             }
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

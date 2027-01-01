@@ -114,34 +114,37 @@ private fun TrashedNote(note: Note, onRestore: () -> Unit, onDelete: () -> Unit,
         color = noteColor(note.color),
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(Modifier.padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 6.dp)) {
-            Text(
-                if (note.isDiary) diaryDate(note.diaryDay) else note.headline,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val excerpt = if (note.isDiary) note.plainBody else note.excerpt
-            if (excerpt.isNotEmpty()) {
+        Column {
+            if (note.photos.isNotEmpty()) PhotoCover(note.photoNames)
+            Column(Modifier.padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 6.dp)) {
                 Text(
-                    excerpt,
-                    modifier = Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 3,
+                    if (note.isDiary) diaryDate(note.diaryDay) else note.headline,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            val daysLeft = (NoteRepository.TRASH_DAYS - (System.currentTimeMillis() - note.deletedAt) / 86_400_000L)
-                .toInt().coerceAtLeast(1)
-            Text(
-                pluralStringResource(R.plurals.days_left, daysLeft, daysLeft),
-                modifier = Modifier.padding(top = 10.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
-            )
-            Row(Modifier.padding(top = 2.dp)) {
-                NoteAction(R.string.restore, onRestore)
-                NoteAction(R.string.delete_forever, onDelete)
+                val excerpt = if (note.isDiary) note.plainBody else note.excerpt
+                if (excerpt.isNotEmpty()) {
+                    Text(
+                        excerpt,
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val daysLeft = (NoteRepository.TRASH_DAYS - (System.currentTimeMillis() - note.deletedAt) / 86_400_000L)
+                    .toInt().coerceAtLeast(1)
+                Text(
+                    pluralStringResource(R.plurals.days_left, daysLeft, daysLeft),
+                    modifier = Modifier.padding(top = 10.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
+                )
+                Row(Modifier.padding(top = 2.dp)) {
+                    NoteAction(R.string.restore, onRestore)
+                    NoteAction(R.string.delete_forever, onDelete)
+                }
             }
         }
     }
