@@ -24,6 +24,8 @@ data class Note(
     @ColumnInfo(defaultValue = "0") val diaryDay: Long = 0,
     /** Humor do dia (Mood.id); 0 = não informado. */
     @ColumnInfo(defaultValue = "0") val mood: Int = 0,
+    /** O lembrete toca como alarme, em vez de só notificar. */
+    @ColumnInfo(defaultValue = "0") val alarm: Boolean = false,
 ) {
     /** Corpo como texto para leitura, com as caixinhas desenhadas. */
     val plainBody: String

@@ -21,7 +21,10 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -57,11 +60,12 @@ private fun LocalDateTime.toMillis() = atZone(ZoneId.systemDefault()).toInstant(
 /** O calendário do Material trabalha com a meia-noite em UTC. */
 private fun LocalDate.toPickerMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
-/** @param onSet recebe o momento escolhido, ou 0 para remover o lembrete. */
+/** @param onSet recebe o momento escolhido (0 para remover o lembrete) e se ele toca como alarme. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReminderDialog(current: Long, onSet: (Long) -> Unit, onDismiss: () -> Unit) {
+fun ReminderDialog(current: Long, currentAlarm: Boolean, onSet: (Long, Boolean) -> Unit, onDismiss: () -> Unit) {
     var step by rememberSaveable { mutableStateOf(Step.OPTIONS) }
+    var alarm by rememberSaveable { mutableStateOf(currentAlarm) }
     val start = remember {
         if (current > System.currentTimeMillis()) {
             Instant.ofEpochMilli(current).atZone(ZoneId.systemDefault()).toLocalDateTime()
@@ -83,7 +87,9 @@ fun ReminderDialog(current: Long, onSet: (Long) -> Unit, onDismiss: () -> Unit) 
     when (step) {
         Step.OPTIONS -> ReminderOptions(
             current = current,
-            onSet = onSet,
+            alarm = alarm,
+            onAlarmChange = { alarm = it },
+            onSet = { onSet(it, alarm) },
             onChoose = { step = Step.DATE },
             onDismiss = onDismiss,
         )
@@ -115,7 +121,7 @@ fun ReminderDialog(current: Long, onSet: (Long) -> Unit, onDismiss: () -> Unit) 
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { onSet(chosen) }, enabled = !past) { Text(stringResource(R.string.set)) }
+                    TextButton(onClick = { onSet(chosen, alarm) }, enabled = !past) { Text(stringResource(R.string.set)) }
                 },
                 dismissButton = {
                     TextButton(onClick = { step = Step.DATE }) { Text(stringResource(R.string.back)) }
@@ -125,13 +131,23 @@ fun ReminderDialog(current: Long, onSet: (Long) -> Unit, onDismiss: () -> Unit) 
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReminderOptions(current: Long, onSet: (Long) -> Unit, onChoose: () -> Unit, onDismiss: () -> Unit) {
+private fun ReminderOptions(
+    current: Long,
+    alarm: Boolean,
+    onAlarmChange: (Boolean) -> Unit,
+    onSet: (Long) -> Unit,
+    onChoose: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val reminders = (context.applicationContext as NotesApp).reminders
     var canNotify by remember { mutableStateOf(reminders.canNotify()) }
     var exact by remember { mutableStateOf(reminders.canBeExact()) }
+    var fullScreen by remember { mutableStateOf(reminders.canShowFullScreen()) }
     fun refresh() {
+        fullScreen = reminders.canShowFullScreen()
         canNotify = reminders.canNotify()
         exact = reminders.canBeExact()
     }
@@ -152,24 +168,50 @@ private fun ReminderOptions(current: Long, onSet: (Long) -> Unit, onChoose: () -
         title = { Text(stringResource(R.string.reminder)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    SegmentedButton(!alarm, { onAlarmChange(false) }, SegmentedButtonDefaults.itemShape(0, 2)) {
+                        Text(stringResource(R.string.notification))
+                    }
+                    SegmentedButton(alarm, { onAlarmChange(true) }, SegmentedButtonDefaults.itemShape(1, 2)) {
+                        Text(stringResource(R.string.alarm))
+                    }
+                }
+                if (alarm) Text(stringResource(R.string.alarm_info), style = MaterialTheme.typography.bodyMedium)
                 if (!canNotify) {
-                    Warning(R.string.notifications_off, R.string.allow_notifications) {
+                    Warning(if (alarm) R.string.alarm_needs_notifications else R.string.notifications_off, R.string.allow_notifications) {
                         context.startActivity(
                             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
                         )
                     }
                 }
-                if (tonight > System.currentTimeMillis()) {
+                // Sem as permissões o alarme não tocaria: primeiro elas, depois o horário.
+                val ready = !alarm || (canNotify && exact)
+                if (ready && current > System.currentTimeMillis()) {
+                    Option(stringResource(R.string.keep_moment, momentLabel(current)), "") { onSet(current) }
+                }
+                if (ready && tonight > System.currentTimeMillis()) {
                     Option(stringResource(R.string.tonight), "20:00") { onSet(tonight) }
                 }
-                Option(stringResource(R.string.tomorrow_morning), "09:00") { onSet(tomorrow) }
-                Option(stringResource(R.string.choose_date_time), "") { onChoose() }
+                if (ready) {
+                    Option(stringResource(R.string.tomorrow_morning), "09:00") { onSet(tomorrow) }
+                    Option(stringResource(R.string.choose_date_time), "") { onChoose() }
+                }
                 if (!exact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    Warning(R.string.reminder_inexact, R.string.allow_exact) {
+                    Warning(if (alarm) R.string.alarm_needs_exact else R.string.reminder_inexact, R.string.allow_exact) {
                         context.startActivity(
                             Intent(
                                 Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                Uri.fromParts("package", context.packageName, null),
+                            ),
+                        )
+                    }
+                }
+                if (alarm && !fullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    Warning(R.string.alarm_full_screen, R.string.allow_full_screen) {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
                                 Uri.fromParts("package", context.packageName, null),
                             ),
                         )

@@ -143,4 +143,16 @@
         <item quantity="many">%d dias registrados</item>
         <item quantity="other">%d dias registrados</item>
     </plurals>
+    <string name="alarms">Alarmes</string>
+    <string name="alarm">Alarme</string>
+    <string name="notification">Notificação</string>
+    <string name="alarm_ringing">Alarme tocando</string>
+    <string name="stop">Parar</string>
+    <string name="snooze">Adiar %d minutos</string>
+    <string name="keep_moment">Manter %s</string>
+    <string name="alarm_info">Toca até você parar, mesmo com o celular no silencioso.</string>
+    <string name="alarm_needs_exact">Para tocar na hora certa, o alarme precisa da sua permissão.</string>
+    <string name="alarm_full_screen">Para o alarme aparecer com o celular bloqueado, permita notificações em tela cheia.</string>
+    <string name="allow_full_screen">Permitir tela cheia</string>
+    <string name="alarm_needs_notifications">As notificações estão desativadas. Sem elas, o alarme não pode tocar.</string>
 </resources>

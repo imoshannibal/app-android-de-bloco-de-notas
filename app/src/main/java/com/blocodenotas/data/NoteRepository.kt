@@ -61,6 +61,8 @@ class NoteRepository(private val dao: NoteDao, val scope: CoroutineScope) {
     suspend fun withReminder(): List<Note> = dao.withReminder()
     suspend fun clearReminder(note: Note) = dao.clearReminder(note.id, note.reminderAt)
 
+    suspend fun snooze(id: Long, minutes: Int) = dao.setAlarm(id, System.currentTimeMillis() + minutes * 60_000L)
+
     /** Acrescenta as notas do backup, pulando as que já existem com o mesmo conteúdo. */
     suspend fun import(imported: List<Note>): ImportResult {
         fun Note.content() = listOf(title, body, checklist, diaryDay, mood)

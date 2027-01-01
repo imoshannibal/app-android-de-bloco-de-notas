@@ -158,13 +158,14 @@ fun EditorScreen(
         if (choosingReminder) {
             ReminderDialog(
                 current = note.reminderAt,
-                onSet = { choosingReminder = false; viewModel.setReminder(it) },
+                currentAlarm = note.alarm,
+                onSet = { at, alarm -> choosingReminder = false; viewModel.setReminder(at, alarm) },
                 onDismiss = { choosingReminder = false },
             )
         }
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             if (note.isDiary) DiaryHeader(note.diaryDay) else NoteHeader(note, viewModel::setTitle)
-            if (note.reminderAt != 0L) ReminderChip(note.reminderAt, onClick = { choosingReminder = true })
+            if (note.reminderAt != 0L) ReminderChip(note.reminderAt, note.alarm, onClick = { choosingReminder = true })
             if (note.checklist) ChecklistEditor(
                 items = parseChecklist(note.body),
                 onChange = viewModel::setItems,
@@ -251,12 +252,16 @@ private fun EditorMenu(canShare: Boolean, onSaveAs: () -> Unit, onShare: () -> U
 }
 
 @Composable
-private fun ReminderChip(at: Long, onClick: () -> Unit) {
+private fun ReminderChip(at: Long, alarm: Boolean, onClick: () -> Unit) {
     val content = MaterialTheme.colorScheme.onSurface
     AssistChip(
         onClick = onClick,
         label = { Text(momentLabel(at)) },
-        leadingIcon = { Icon(Icons.Default.Notifications, contentDescription = null, Modifier.size(18.dp)) },
+        leadingIcon = {
+            val size = Modifier.size(18.dp)
+            if (alarm) Icon(painterResource(R.drawable.ic_alarm), stringResource(R.string.alarm), size)
+            else Icon(Icons.Default.Notifications, contentDescription = null, size)
+        },
         modifier = Modifier.padding(start = 24.dp, top = 6.dp, end = 24.dp),
         shape = CircleShape,
         colors = AssistChipDefaults.assistChipColors(labelColor = content, leadingIconContentColor = content),

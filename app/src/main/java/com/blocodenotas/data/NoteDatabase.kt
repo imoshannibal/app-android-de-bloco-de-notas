@@ -41,6 +41,9 @@ interface NoteDao {
     @Query("UPDATE notes SET reminderAt = 0 WHERE id = :id AND reminderAt = :reminderAt")
     suspend fun clearReminder(id: Long, reminderAt: Long)
 
+    @Query("UPDATE notes SET reminderAt = :at, alarm = 1 WHERE id = :id AND deletedAt = 0")
+    suspend fun setAlarm(id: Long, at: Long)
+
     @Query("UPDATE notes SET deletedAt = :now WHERE id = :id")
     suspend fun moveToTrash(id: Long, now: Long)
 
@@ -60,8 +63,8 @@ interface NoteDao {
 
 @Database(
     entities = [Note::class],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao

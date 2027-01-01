@@ -29,6 +29,7 @@ object Backup {
                             .put("fixada", note.pinned)
                             .put("editadaEm", note.updatedAt)
                             .put("lembreteEm", note.reminderAt)
+                            .put("alarme", note.alarm)
                             // Ausentes nas notas comuns: put() com null não grava a chave.
                             .put("diario", if (note.isDiary) LocalDate.ofEpochDay(note.diaryDay).toString() else null)
                             .put("humor", if (note.isDiary) note.mood else null),
@@ -53,6 +54,7 @@ object Backup {
                 pinned = note.optBoolean("fixada"),
                 updatedAt = note.optLong("editadaEm"),
                 reminderAt = note.optLong("lembreteEm"),
+                alarm = note.optBoolean("alarme"),
                 diaryDay = if (note.has("diario")) LocalDate.parse(note.getString("diario")).toEpochDay() else 0,
                 mood = note.optInt("humor"),
             )

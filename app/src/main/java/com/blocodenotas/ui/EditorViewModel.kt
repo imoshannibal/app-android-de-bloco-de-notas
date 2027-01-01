@@ -67,8 +67,8 @@ class EditorViewModel(
     suspend fun awaitNote(): Note = snapshotFlow { note }.filterNotNull().first()
 
     /** @param at momento do aviso, ou 0 para remover. */
-    fun setReminder(at: Long) {
-        edit { it.copy(reminderAt = at) }
+    fun setReminder(at: Long, alarm: Boolean) {
+        edit { it.copy(reminderAt = at, alarm = alarm) }
         save()
     }
 

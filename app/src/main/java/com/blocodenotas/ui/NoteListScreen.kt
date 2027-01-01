@@ -296,11 +296,9 @@ private fun NoteCard(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            Icons.Default.Notifications,
-                            contentDescription = stringResource(R.string.reminder),
-                            modifier = Modifier.size(16.dp),
-                        )
+                        val size = Modifier.size(16.dp)
+                        if (note.alarm) Icon(painterResource(R.drawable.ic_alarm), stringResource(R.string.alarm), size)
+                        else Icon(Icons.Default.Notifications, stringResource(R.string.reminder), size)
                         Text(momentLabel(note.reminderAt), style = MaterialTheme.typography.labelMedium)
                     }
                 }

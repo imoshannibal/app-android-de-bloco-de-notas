@@ -34,6 +34,9 @@ fun dayLabel(millis: Long): String {
     }
 }
 
+/** "14:05". */
+fun timeLabel(millis: Long): String = time.format(local(millis))
+
 @Composable
 fun momentLabel(millis: Long): String =
     stringResource(R.string.edited_at, dayLabel(millis), time.format(local(millis)))

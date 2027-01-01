@@ -39,29 +39,55 @@ class Reminders(
 
     fun canNotify(): Boolean = notifications.areNotificationsEnabled()
 
+    /** Sem esta permissão o alarme toca, mas não abre a tela com o celular bloqueado. */
+    fun canShowFullScreen(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || notifications.canUseFullScreenIntent()
+
+    /** Sem notificação visível não haveria como parar o som. */
+    private fun canRing(): Boolean {
+        notifications.createNotificationChannel(AlarmService.alarmChannel(context))
+        val channel = notifications.getNotificationChannel(AlarmService.ALARM_CHANNEL)
+        return canNotify() && canBeExact() && channel?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
     suspend fun sync() = running.withLock {
         val now = System.currentTimeMillis()
         val (due, upcoming) = repository.withReminder().partition { it.reminderAt <= now }
         due.forEach { note ->
-            notify(note)
+            // Com muito atraso (celular desligado, por exemplo), só avisa.
+            val late = now - note.reminderAt > MAX_RING_DELAY_MS
+            if (!note.alarm || late || !canRing() || !ring(note)) notify(note)
             repository.clearReminder(note)
         }
-        schedule(upcoming.firstOrNull()?.reminderAt)
+        schedule(upcoming.firstOrNull())
     }
 
     @SuppressLint("MissingPermission") // canBeExact() verifica.
-    private fun schedule(at: Long?) {
+    private fun schedule(next: Note?) {
+        val at = next?.reminderAt
         val alarm = PendingIntent.getBroadcast(
             context, 0, Intent(context, ReminderReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         when {
             at == null -> alarms.cancel(alarm)
+            // O despertador do sistema: toca no horário mesmo em economia de bateria.
+            next.alarm && canBeExact() ->
+                alarms.setAlarmClock(AlarmManager.AlarmClockInfo(at, openNote(context, next.id)), alarm)
             canBeExact() -> alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm)
             else -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm)
         }
     }
 
-    private fun notify(note: Note) {
+    private fun ring(note: Note): Boolean = try {
+        val title = if (lock.enabled.value) context.getString(R.string.reminder) else note.headline
+        AlarmService.ring(context, note.id, title)
+        true
+    } catch (_: IllegalStateException) {
+        // O Android recusou iniciar o serviço com o app em segundo plano.
+        false
+    }
+
+    fun notify(note: Note) {
         notifications.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.reminders), NotificationManager.IMPORTANCE_HIGH),
         )
@@ -85,6 +111,7 @@ class Reminders(
 
     private companion object {
         const val CHANNEL = "reminders"
+        const val MAX_RING_DELAY_MS = 10 * 60_000L
     }
 }
 
