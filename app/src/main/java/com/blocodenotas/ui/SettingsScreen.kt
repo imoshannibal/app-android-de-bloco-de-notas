@@ -1,10 +1,15 @@
 package com.blocodenotas.ui
 
+import android.Manifest
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +20,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,12 +48,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.blocodenotas.NotesApp
 import com.blocodenotas.R
 import com.blocodenotas.backup.AutoBackup
 import com.blocodenotas.backup.BackupFile
 import com.blocodenotas.data.InvalidBackupException
+import com.blocodenotas.data.Note
 import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +115,10 @@ fun SettingsScreen(onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 16.dp)) {
+            Section(stringResource(R.string.notes_text))
+            TextSettings(app)
+            Section(stringResource(R.string.diary))
+            DiaryReminderSettings(app)
             Section(stringResource(R.string.backup))
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column {
@@ -154,6 +173,101 @@ fun SettingsScreen(onBack: () -> Unit) {
                 ) { Switch(checked = lockEnabled, onCheckedChange = null) }
             }
         }
+    }
+}
+
+@Composable
+private fun TextSettings(app: NotesApp) {
+    val state by app.textDefaults.state.collectAsStateWithLifecycle()
+    var choosing by remember { mutableStateOf<String?>(null) }
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column {
+            Box {
+                Setting(stringResource(R.string.default_font), state.font.label, Modifier.clickable { choosing = "font" })
+                DropdownMenu(choosing == "font", { choosing = null }) {
+                    NoteFont.entries.forEach { font ->
+                        DropdownMenuItem(
+                            text = { Text(font.label, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = font.family)) },
+                            onClick = { choosing = null; app.textDefaults.set(state.copy(font = font)) },
+                        )
+                    }
+                }
+            }
+            Box {
+                Setting(stringResource(R.string.default_size), "${state.size}%", Modifier.clickable { choosing = "size" })
+                ChoiceMenu(choosing == "size", TextSizes.map { "$it%" }, { choosing = null }) {
+                    app.textDefaults.set(state.copy(size = TextSizes[it]))
+                }
+            }
+            Text(
+                stringResource(R.string.text_sample),
+                modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
+                style = noteStyle(Note(), MaterialTheme.typography.bodyLarge),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DiaryReminderSettings(app: NotesApp) {
+    val state by app.diaryReminder.state.collectAsStateWithLifecycle()
+    var choosingTime by rememberSaveable { mutableStateOf(false) }
+    var canNotify by remember { mutableStateOf(app.reminders.canNotify()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { canNotify = app.reminders.canNotify() }
+    val permission = rememberLauncherForActivityResult(RequestPermission()) { canNotify = it }
+    val context = LocalContext.current
+
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column {
+            Setting(
+                stringResource(R.string.diary_reminder),
+                stringResource(R.string.diary_reminder_info),
+                Modifier.toggleable(state.enabled, role = Role.Switch) { enable ->
+                    app.diaryReminder.set(state.copy(enabled = enable))
+                    if (enable && !canNotify && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
+            ) { Switch(checked = state.enabled, onCheckedChange = null) }
+            if (state.enabled) {
+                Setting(
+                    stringResource(R.string.time),
+                    "%02d:%02d".format(state.minute / 60, state.minute % 60),
+                    Modifier.clickable { choosingTime = true },
+                )
+                if (!canNotify) {
+                    Setting(
+                        stringResource(R.string.allow_notifications),
+                        stringResource(R.string.notifications_off),
+                        Modifier.clickable {
+                            context.startActivity(
+                                Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+    if (choosingTime) {
+        val time = rememberTimePickerState(state.minute / 60, state.minute % 60, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { choosingTime = false },
+            text = {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                    TimePicker(time)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    choosingTime = false
+                    app.diaryReminder.set(state.copy(minute = time.hour * 60 + time.minute))
+                }) { Text(stringResource(R.string.set)) }
+            },
+            dismissButton = { TextButton(onClick = { choosingTime = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }
 

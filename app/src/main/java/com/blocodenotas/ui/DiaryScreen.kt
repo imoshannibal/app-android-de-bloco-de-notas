@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -153,7 +154,8 @@ fun DiaryScreen(onOpen: (Long, Long) -> Unit, menu: @Composable () -> Unit, bott
                 item(key = "calendar") {
                     Calendar(month, today, byDay, onMonth = { shownMonth = it.toString() }, onDay = open)
                 }
-                if (ofMonth.isEmpty()) {
+                if (ofMonth.any { it.mood != 0 }) item(key = "mood") { MoodChart(ofMonth) }
+            if (ofMonth.isEmpty()) {
                     item(key = "empty") { Hint(stringResource(R.string.diary_empty)) }
                 }
                 items(ofMonth, key = { it.id }) { entry ->
@@ -288,9 +290,10 @@ private fun DiaryCard(entry: Note, onClick: () -> Unit, modifier: Modifier, show
                     )
                 }
                 Text(
-                    entry.plainBody.ifEmpty { mood?.let { stringResource(it.label) }.orEmpty() },
+                    if (entry.plainBody.isEmpty()) AnnotatedString(mood?.let { stringResource(it.label) }.orEmpty())
+                    else entry.styledBody(textPalette()),
                     modifier = Modifier.weight(1f).padding(start = 12.dp, top = 6.dp, end = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = fontStyle(entry, MaterialTheme.typography.bodyMedium),
                     maxLines = 5,
                     overflow = TextOverflow.Ellipsis,
                 )

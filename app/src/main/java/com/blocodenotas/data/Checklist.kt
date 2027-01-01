@@ -27,12 +27,15 @@ fun List<CheckItem>.withText(index: Int, text: String): List<CheckItem> {
     }
 }
 
-/** Alterna entre texto e lista sem perder o conteúdo. */
+/** Marcados no fim; dentro de cada grupo a ordem não muda. */
+fun List<CheckItem>.doneLast(): List<CheckItem> = partition { !it.done }.let { (open, done) -> open + done }
+
+/** Alterna entre texto e lista sem perder o conteúdo; a formatação de trechos só existe no texto. */
 fun Note.toggleChecklist(): Note {
     val lines = (if (checklist) parseChecklist(body).map { it.text } else body.lines()).filter { it.isNotBlank() }
     return if (checklist) {
-        copy(checklist = false, body = lines.joinToString("\n"))
+        copy(checklist = false, spans = "", body = lines.joinToString("\n"))
     } else {
-        copy(checklist = true, body = lines.ifEmpty { listOf("") }.map { CheckItem(it) }.toBody())
+        copy(checklist = true, spans = "", body = lines.ifEmpty { listOf("") }.map { CheckItem(it) }.toBody())
     }
 }

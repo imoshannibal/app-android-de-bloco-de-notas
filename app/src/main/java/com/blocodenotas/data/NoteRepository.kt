@@ -36,6 +36,13 @@ class NoteRepository(private val dao: NoteDao, val scope: CoroutineScope) {
 
     suspend fun setPinned(id: Long, pinned: Boolean) = dao.setPinned(id, pinned)
 
+    suspend fun setLabels(id: Long, labels: String) = dao.setLabels(id, labels)
+
+    /** Troca o nome de uma etiqueta em todas as notas; com [to] null, ela some. */
+    suspend fun renameLabel(from: String, to: String?) = dao.withLabels().filter { from in it.labelNames }.forEach { note ->
+        dao.setLabels(note.id, joinLabels(note.labelNames - from + listOfNotNull(to)))
+    }
+
     /** Move para a lixeira. */
     suspend fun delete(note: Note) {
         dao.moveToTrash(note.id, System.currentTimeMillis())

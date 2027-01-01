@@ -52,6 +52,13 @@ interface NoteDao {
     )
     suspend fun snooze(id: Long, at: Long)
 
+    @Query("UPDATE notes SET labels = :labels WHERE id = :id")
+    suspend fun setLabels(id: Long, labels: String)
+
+    /** Inclusive na lixeira. */
+    @Query("SELECT * FROM notes WHERE labels != ''")
+    suspend fun withLabels(): List<Note>
+
     @Query("SELECT photos FROM notes WHERE photos != ''")
     suspend fun allPhotos(): List<String>
 
@@ -70,12 +77,13 @@ interface NoteDao {
 
 @Database(
     entities = [Note::class],
-    version = 5,
+    version = 6,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class NoteDatabase : RoomDatabase() {

@@ -7,6 +7,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -67,17 +71,24 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.ShareCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.blocodenotas.NotesApp
 import com.blocodenotas.R
 import com.blocodenotas.data.Note
 import com.blocodenotas.data.Repeat
+import com.blocodenotas.data.allLabels
 import com.blocodenotas.data.parseChecklist
+import com.blocodenotas.data.parseSpans
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +100,8 @@ fun EditorScreen(
     val bodyFocus = remember { FocusRequester() }
     val note = viewModel.note
     var savingAs by rememberSaveable { mutableStateOf(false) }
+    var formatting by rememberSaveable { mutableStateOf(false) }
+    var choosingLabels by rememberSaveable { mutableStateOf(false) }
     var choosingReminder by rememberSaveable { mutableStateOf(false) }
 
     // Ao ir para segundo plano o processo pode ser encerrado: grava já.
@@ -153,6 +166,7 @@ fun EditorScreen(
                         }
                         EditorMenu(
                             canShare = !note.isBlank,
+                            onLabels = if (note.isDiary) null else { -> choosingLabels = true },
                             onSaveAs = { savingAs = true },
                             onShare = { context.share(note) },
                             onDelete = { viewModel.delete(); onBack() },
@@ -172,31 +186,65 @@ fun EditorScreen(
                 onDismiss = { choosingReminder = false },
             )
         }
+        if (choosingLabels) {
+            val notes by (context.applicationContext as NotesApp).repository.notes.collectAsStateWithLifecycle(emptyList())
+            // Espera as etiquetas existentes, para não oferecer as sugestões à toa.
+            if (notes.isNotEmpty() || note.id == 0L) {
+                ChooseLabelsDialog(
+                    current = note.labelNames,
+                    existing = notes.allLabels(),
+                    onSave = { choosingLabels = false; viewModel.setLabels(it) },
+                    onDismiss = { choosingLabels = false },
+                )
+            }
+        }
+        val bodyStyle = noteStyle(note, MaterialTheme.typography.bodyLarge)
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             if (note.isDiary) DiaryHeader(note.diaryDay) else NoteHeader(note, viewModel::setTitle)
             if (note.reminderAt != 0L) ReminderChip(note, onClick = { choosingReminder = true })
+            if (note.labels.isNotEmpty()) {
+                val change = stringResource(R.string.labels)
+                LabelTags(
+                    note.labelNames,
+                    Modifier
+                        .padding(start = 20.dp, top = 8.dp, end = 20.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(onClickLabel = change) { choosingLabels = true }
+                        .padding(4.dp),
+                )
+            }
             val photos = note.photoNames
             if (photos.isNotEmpty() || viewModel.addingPhotos > 0) {
                 PhotoStrip(photos, viewModel.addingPhotos > 0, viewModel::removePhoto, Modifier.padding(top = 14.dp))
             }
             if (note.checklist) ChecklistEditor(
                 items = parseChecklist(note.body),
+                textStyle = bodyStyle,
                 onChange = viewModel::setItems,
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(start = 12.dp, top = 12.dp, end = 12.dp),
-            ) else PlainTextField(
-                value = note.body,
-                onValueChange = viewModel::setBody,
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(start = 8.dp, top = 12.dp, end = 12.dp),
+            ) else RichTextField(
+                value = viewModel.bodyField,
+                spans = note.spans,
+                onValueChange = viewModel::setBodyField,
                 hint = stringResource(if (note.isDiary) R.string.diary_hint else R.string.body_hint),
-                textStyle = MaterialTheme.typography.bodyLarge,
+                textStyle = bodyStyle,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .padding(start = 24.dp, top = 20.dp, end = 24.dp)
                     .focusRequester(bodyFocus),
             )
-            val pill = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp)
-            if (note.isDiary) MoodPicker(note.mood, viewModel::toggleMood, pill)
-            else ColorPicker(note.color, viewModel::setColor, pill)
+            if (formatting) FormatBar(note, viewModel, Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp))
+            Row(
+                Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val pill = Modifier.weight(1f, fill = false)
+                if (note.isDiary) MoodPicker(note.mood, viewModel::toggleMood, pill)
+                else ColorPicker(note.color, viewModel::setColor, pill)
+                FormatButton(formatting) { formatting = it }
+            }
         }
     }
 }
@@ -207,7 +255,10 @@ private fun NoteHeader(note: Note, onTitleChange: (String) -> Unit) {
         value = note.title,
         onValueChange = onTitleChange,
         hint = stringResource(R.string.title_hint),
-        textStyle = MaterialTheme.typography.headlineMedium,
+        // Sem fonte escolhida, o título fica com a do app.
+        textStyle = MaterialTheme.typography.headlineMedium.let {
+            if (note.font == 0) it else fontStyle(note, it).copy(fontFamily = noteFont(note).family)
+        },
         imeAction = ImeAction.Next,
         maxLines = 3,
         modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 8.dp, end = 24.dp),
@@ -236,13 +287,20 @@ private fun HeaderDetail(text: String) {
 }
 
 @Composable
-private fun EditorMenu(canShare: Boolean, onSaveAs: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
+private fun EditorMenu(canShare: Boolean, onLabels: (() -> Unit)?, onSaveAs: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Default.MoreVert, stringResource(R.string.more))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (onLabels != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.labels)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_label), contentDescription = null) },
+                    onClick = { open = false; onLabels() },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.save_as)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_save), contentDescription = null) },
@@ -314,6 +372,57 @@ internal fun PlainTextField(
     )
 }
 
+/** Corpo da nota com a formatação desenhada por cima do texto puro. */
+@Composable
+private fun RichTextField(
+    value: TextFieldValue,
+    spans: String,
+    onValueChange: (TextFieldValue) -> Unit,
+    hint: String,
+    textStyle: TextStyle,
+    modifier: Modifier,
+) {
+    val color = MaterialTheme.colorScheme.onSurface
+    val palette = textPalette()
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        textStyle = textStyle.copy(color = color),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        cursorBrush = SolidColor(color),
+        visualTransformation = remember(spans, palette) {
+            VisualTransformation { text ->
+                TransformedText(styledText(text.text, parseSpans(spans, text.length), palette), OffsetMapping.Identity)
+            }
+        },
+        decorationBox = { field ->
+            Box {
+                if (value.text.isEmpty()) Text(hint, Modifier.fillMaxWidth(), style = textStyle, color = color.copy(alpha = HINT_ALPHA))
+                field()
+            }
+        },
+    )
+}
+
+@Composable
+private fun FormatButton(open: Boolean, onToggle: (Boolean) -> Unit) {
+    val description = stringResource(R.string.formatting)
+    Surface(
+        checked = open,
+        onCheckedChange = onToggle,
+        modifier = Modifier.size(52.dp).semantics { contentDescription = description },
+        shape = CircleShape,
+        color = if (open) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 3.dp,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text("Aa", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
 @Composable
 private fun Pill(modifier: Modifier, content: @Composable () -> Unit) {
     Surface(
@@ -323,7 +432,7 @@ private fun Pill(modifier: Modifier, content: @Composable () -> Unit) {
         contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 3.dp,
     ) {
-        Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp).selectableGroup()) { content() }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp).selectableGroup()) { content() }
     }
 }
 

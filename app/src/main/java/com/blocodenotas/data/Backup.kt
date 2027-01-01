@@ -33,6 +33,11 @@ object Backup {
                             .put("repeticao", note.repeatMode)
                             .put("diaDoMes", note.repeatDay)
                             .put("fotos", JSONArray(note.photoNames))
+                            .put("etiquetas", JSONArray(note.labelNames))
+                            .put("formatacao", note.spans)
+                            .put("fonte", note.font)
+                            .put("tamanho", note.textSize)
+                            .put("alinhamento", note.align)
                             // Ausentes nas notas comuns: put() com null não grava a chave.
                             .put("diario", if (note.isDiary) LocalDate.ofEpochDay(note.diaryDay).toString() else null)
                             .put("humor", if (note.isDiary) note.mood else null),
@@ -41,6 +46,9 @@ object Backup {
             },
         )
         .toString(2)
+
+    private fun JSONObject.strings(name: String): List<String> =
+        optJSONArray(name)?.let { array -> List(array.length()) { array.getString(it) } }.orEmpty()
 
     /** @throws InvalidBackupException se o texto não for um backup deste app. */
     fun read(json: String): List<Note> = try {
@@ -60,9 +68,12 @@ object Backup {
                 alarm = note.optBoolean("alarme"),
                 repeatMode = Repeat.of(note.optInt("repeticao")).id,
                 repeatDay = note.optInt("diaDoMes"),
-                photos = note.optJSONArray("fotos")?.let { names ->
-                    List(names.length()) { n -> names.getString(n) }.joinToString("\n")
-                }.orEmpty(),
+                photos = note.strings("fotos").joinToString("\n"),
+                labels = joinLabels(note.strings("etiquetas")),
+                spans = parseSpans(note.optString("formatacao"), note.getString("texto").length).encode(),
+                font = note.optInt("fonte"),
+                textSize = note.optInt("tamanho").let { if (it == 0) 0 else it.coerceIn(80, 200) },
+                align = note.optInt("alinhamento"),
                 diaryDay = if (note.has("diario")) LocalDate.parse(note.getString("diario")).toEpochDay() else 0,
                 mood = note.optInt("humor"),
             )

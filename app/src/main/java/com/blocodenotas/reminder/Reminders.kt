@@ -10,12 +10,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.blocodenotas.MainActivity
 import com.blocodenotas.NotesApp
 import com.blocodenotas.R
 import com.blocodenotas.data.Note
 import com.blocodenotas.data.NoteRepository
 import com.blocodenotas.lock.AppLock
 import com.blocodenotas.widget.openNote
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,6 +31,7 @@ class Reminders(
     private val context: Context,
     private val repository: NoteRepository,
     private val lock: AppLock,
+    private val diary: DiaryReminder,
 ) {
     private val alarms = context.getSystemService(AlarmManager::class.java)
     private val notifications = context.getSystemService(NotificationManager::class.java)
@@ -59,6 +63,13 @@ class Reminders(
             if (!note.alarm || late || !canRing() || !ring(note)) notify(note)
             repository.advanceReminder(note, now)
         }
+        if (diary.nextAt in 1..now) {
+            val late = now - diary.nextAt > MAX_DIARY_DELAY_MS
+            // Quem já escreveu hoje não precisa do aviso.
+            val written = repository.diary.first().any { it.diaryDay == LocalDate.now().toEpochDay() && !it.isBlank }
+            if (!late && !written) notifyDiary()
+            diary.plan()
+        }
         schedule(repository.withReminder().minByOrNull { it.nextAlert() })
     }
 
@@ -66,14 +77,15 @@ class Reminders(
 
     @SuppressLint("MissingPermission") // canBeExact() verifica.
     private fun schedule(next: Note?) {
-        val at = next?.nextAlert()
+        val noteAt = next?.nextAlert()
+        val at = listOfNotNull(noteAt, diary.nextAt.takeIf { it != 0L }).minOrNull()
         val alarm = PendingIntent.getBroadcast(
             context, 0, Intent(context, ReminderReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         when {
             at == null -> alarms.cancel(alarm)
             // O despertador do sistema: toca no horário mesmo em economia de bateria.
-            next.alarm && canBeExact() ->
+            next != null && at == noteAt && next.alarm && canBeExact() ->
                 alarms.setAlarmClock(AlarmManager.AlarmClockInfo(at, openNote(context, next.id)), alarm)
             canBeExact() -> alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm)
             else -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm)
@@ -87,6 +99,27 @@ class Reminders(
     } catch (_: IllegalStateException) {
         // O Android recusou iniciar o serviço com o app em segundo plano.
         false
+    }
+
+    private fun notifyDiary() {
+        notifications.createNotificationChannel(
+            NotificationChannel(DIARY_CHANNEL, context.getString(R.string.diary), NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val open = PendingIntent.getActivity(
+            context, 0, MainActivity.intent(context).setData(MainActivity.todayUri), PendingIntent.FLAG_IMMUTABLE,
+        )
+        notifications.notify(
+            DIARY_NOTIFICATION,
+            Notification.Builder(context, DIARY_CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(context.getColor(R.color.widget_accent))
+                .setCategory(Notification.CATEGORY_REMINDER)
+                .setContentTitle(context.getString(R.string.diary_reminder_title))
+                .setContentText(context.getString(R.string.diary_reminder_body))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build(),
+        )
     }
 
     fun notify(note: Note) {
@@ -113,6 +146,9 @@ class Reminders(
 
     private companion object {
         const val CHANNEL = "reminders"
+        const val DIARY_CHANNEL = "diary"
+        const val DIARY_NOTIFICATION = Int.MAX_VALUE - 2
+        const val MAX_DIARY_DELAY_MS = 2 * 3_600_000L
         const val MAX_RING_DELAY_MS = 10 * 60_000L
     }
 }
@@ -122,6 +158,12 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as NotesApp
         val pending: PendingResult? = goAsync()
+        // O horário do diário é o do relógio de parede: acompanha o fuso.
+        // Um aviso que já venceu fica para o sync() entregar.
+        val clockChanged = intent.action == Intent.ACTION_TIMEZONE_CHANGED || intent.action == Intent.ACTION_TIME_CHANGED
+        if (clockChanged && app.diaryReminder.nextAt > System.currentTimeMillis()) {
+            app.diaryReminder.plan()
+        }
         app.repository.scope.launch {
             try {
                 app.reminders.sync()

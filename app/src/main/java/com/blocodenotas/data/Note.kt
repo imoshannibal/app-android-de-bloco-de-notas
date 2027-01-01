@@ -34,6 +34,16 @@ data class Note(
     @ColumnInfo(defaultValue = "0") val snoozeAt: Long = 0,
     /** Nomes dos arquivos em PhotoStore, um por linha. */
     @ColumnInfo(defaultValue = "") val photos: String = "",
+    /** Etiquetas, uma por linha; ver [joinLabels]. */
+    @ColumnInfo(defaultValue = "") val labels: String = "",
+    /** Formatação do corpo; ver [parseSpans]. Vazia nas listas. */
+    @ColumnInfo(defaultValue = "") val spans: String = "",
+    /** NoteFont.id; 0 = a padrão do app. */
+    @ColumnInfo(defaultValue = "0") val font: Int = 0,
+    /** Tamanho do texto em porcentagem; 0 = o padrão do app. */
+    @ColumnInfo(defaultValue = "0") val textSize: Int = 0,
+    /** Índice em TextAlignments. */
+    @ColumnInfo(defaultValue = "0") val align: Int = 0,
 ) {
     /** Corpo como texto para leitura, com as caixinhas desenhadas. */
     val plainBody: String
@@ -42,6 +52,8 @@ data class Note(
             .joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.text.trim() }
 
     val photoNames: List<String> get() = photos.split('\n').filter { it.isNotEmpty() }
+
+    val labelNames: List<String> get() = labels.split('\n').filter { it.isNotEmpty() }
 
     val isBlank: Boolean get() = title.isBlank() && plainBody.isEmpty() && mood == 0 && photos.isEmpty()
 
@@ -68,13 +80,13 @@ private fun String.normalized(): String =
 
 /**
  * Mantém as notas que contêm todas as palavras da pesquisa.
- * @param extra texto que também conta, além do título e do corpo.
+ * @param extra texto que também conta, além do título, do corpo e das etiquetas.
  */
 fun List<Note>.search(query: String, extra: (Note) -> String = { "" }): List<Note> {
     val words = query.normalized().split(' ').filter { it.isNotBlank() }
     if (words.isEmpty()) return this
     return filter { note ->
-        val text = "${note.title}\n${note.plainBody}\n${extra(note)}".normalized()
+        val text = "${note.title}\n${note.plainBody}\n${note.labels}\n${extra(note)}".normalized()
         words.all { it in text }
     }
 }

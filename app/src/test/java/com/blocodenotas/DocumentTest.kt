@@ -75,6 +75,7 @@ class DocumentTest {
     fun paginasDoPdf() {
         val pages = mutableListOf<Bitmap>()
         drawSections(
+            app,
             notes.map { it.toSection(app) },
             object : Sheets {
                 override fun open(number: Int): Canvas {

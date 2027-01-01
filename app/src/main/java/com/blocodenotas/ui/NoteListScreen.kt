@@ -51,6 +51,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -82,6 +84,17 @@ fun NoteListScreen(
     viewModel: NoteListViewModel = viewModel(factory = NoteListViewModel.Factory),
 ) {
     val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val labels by viewModel.labels.collectAsStateWithLifecycle()
+    var editingLabels by rememberSaveable { mutableStateOf(false) }
+    var labeling by remember { mutableStateOf<Note?>(null) }
+    if (editingLabels) EditLabelsDialog(labels, viewModel::renameLabel, onDismiss = { editingLabels = false })
+    labeling?.let { note ->
+        ChooseLabelsDialog(
+            note.labelNames, labels,
+            onSave = { labeling = null; viewModel.setLabels(note, it) },
+            onDismiss = { labeling = null },
+        )
+    }
     val snackbar = remember { SnackbarHostState() }
     DeletedSnackbar(viewModel.repository, snackbar)
 
@@ -129,6 +142,9 @@ fun NoteListScreen(
                 onQueryChange = { viewModel.query = it },
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             )
+            if (labels.isNotEmpty()) {
+                LabelFilter(labels, viewModel.label, onSelect = { viewModel.label = it }, onEdit = { editingLabels = true })
+            }
             val visible = notes
             when {
                 visible == null -> Unit
@@ -138,6 +154,7 @@ fun NoteListScreen(
                     bottomInset = padding.calculateBottomPadding(),
                     onOpen = onOpen,
                     onTogglePin = viewModel::togglePin,
+                    onLabels = { labeling = it },
                     onDelete = viewModel::delete,
                 )
                 viewModel.query.isNotBlank() ->
@@ -199,6 +216,7 @@ private fun NoteGrid(
     bottomInset: Dp,
     onOpen: (Long) -> Unit,
     onTogglePin: (Note) -> Unit,
+    onLabels: (Note) -> Unit,
     onDelete: (Note) -> Unit,
 ) {
     val (pinned, others) = remember(notes) { notes.partition { it.pinned } }
@@ -219,6 +237,7 @@ private fun NoteGrid(
                 note = note,
                 onOpen = { onOpen(note.id) },
                 onTogglePin = { onTogglePin(note) },
+                onLabels = { onLabels(note) },
                 onDelete = { onDelete(note) },
                 modifier = Modifier.animateItem(),
             )
@@ -255,9 +274,11 @@ private fun NoteCard(
     note: Note,
     onOpen: () -> Unit,
     onTogglePin: () -> Unit,
+    onLabels: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = textPalette()
     var menuOpen by remember { mutableStateOf(false) }
     val shape = MaterialTheme.shapes.large
     val content = MaterialTheme.colorScheme.onSurface
@@ -282,21 +303,23 @@ private fun NoteCard(
                     // Só com fotos, a capa já diz tudo.
                     if (note.title.isNotBlank() || note.plainBody.isNotEmpty()) {
                         Text(
-                            text = note.headline,
-                            style = MaterialTheme.typography.titleMedium,
+                            // Sem título, o texto já vem com a formatação.
+                            text = if (note.title.isBlank()) note.styledBody(palette) else AnnotatedString(note.headline),
+                            style = if (note.font == 0) MaterialTheme.typography.titleMedium else fontStyle(note, MaterialTheme.typography.titleMedium),
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                     if (note.excerpt.isNotEmpty()) {
                         Text(
-                            text = note.excerpt,
+                            text = note.styledBody(palette),
                             modifier = Modifier.padding(top = 8.dp),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = fontStyle(note, MaterialTheme.typography.bodyMedium),
                             maxLines = 7,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    if (note.labels.isNotEmpty()) LabelTags(note.labelNames, Modifier.padding(top = 12.dp))
                     if (note.reminderAt != 0L) {
                         Row(
                             modifier = Modifier.padding(top = 14.dp),
@@ -340,6 +363,11 @@ private fun NoteCard(
                     )
                 },
                 onClick = { menuOpen = false; onTogglePin() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.labels)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_label), contentDescription = null) },
+                onClick = { menuOpen = false; onLabels() },
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.delete)) },

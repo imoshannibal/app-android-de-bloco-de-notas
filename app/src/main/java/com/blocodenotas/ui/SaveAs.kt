@@ -103,7 +103,7 @@ suspend fun NotesApp.saveDocument(uri: Uri, format: DocFormat, notes: List<Note>
     val sections = notes.filterNot { it.isBlank }.map { it.toSection(this) }
     val saved = withContext(Dispatchers.IO) {
         fileOperation {
-            contentResolver.openOutputStream(uri, "wt")?.use { format.write(sections, it) } ?: throw IOException()
+            contentResolver.openOutputStream(uri, "wt")?.use { format.write(this@saveDocument, sections, it) } ?: throw IOException()
         }
     }
     return getString(if (saved != null) R.string.document_saved else R.string.export_failed)

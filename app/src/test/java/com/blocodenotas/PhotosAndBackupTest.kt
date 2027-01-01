@@ -244,12 +244,13 @@ class PhotosAndBackupTest {
         val sections = notes.map { it.toSection(app) }
         val folder = File("build/documentos").apply { mkdirs() }
         (DocFormat.entries - DocFormat.PDF).forEach { format ->
-            File(folder, "fotos.${format.extension}").outputStream().use { format.write(sections, it) }
+            File(folder, "fotos.${format.extension}").outputStream().use { format.write(app, sections, it) }
         }
         assertTrue("[2 fotos]" in File(folder, "fotos.txt").readText())
         assertEquals(3, File(folder, "fotos.html").readText().split("data:image/jpeg;base64,").size - 1)
         val pages = mutableListOf<Bitmap>()
         drawSections(
+            app,
             sections,
             object : Sheets {
                 override fun open(number: Int): Canvas {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.tween
@@ -35,34 +36,55 @@ import com.blocodenotas.ui.NoteListScreen
 import com.blocodenotas.ui.NotesTheme
 import com.blocodenotas.ui.SettingsScreen
 import com.blocodenotas.ui.TrashScreen
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : LockableActivity() {
-    /** Nota pedida por um widget e ainda não aberta (0 = criar uma nova). */
-    private var requestedNote by mutableStateOf<Long?>(null)
+    /** Tela pedida por um widget, um aviso ou outro app e ainda não aberta. */
+    private var requestedRoute by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // Ao recriar a tela, a navegação já é restaurada sozinha.
-        if (savedInstanceState == null) requestedNote = intent.requestedNote()
+        if (savedInstanceState == null) handle(intent)
         setContent {
-            NotesTheme { NotesNavigation(requestedNote, onRequestHandled = { requestedNote = null }) }
+            NotesTheme { NotesNavigation(requestedRoute, onRequestHandled = { requestedRoute = null }) }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        requestedNote = intent.requestedNote()
+        handle(intent)
     }
 
-    private fun Intent.requestedNote(): Long? {
-        val reopenedFromRecents = flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        return if (reopenedFromRecents) null else data?.lastPathSegment?.toLongOrNull()
+    private fun handle(intent: Intent) {
+        val reopenedFromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (reopenedFromRecents) return
+        val app = application as NotesApp
+        when {
+            intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE ->
+                app.repository.scope.launch {
+                    val id = app.saveShared(intent)
+                    if (id != null) requestedRoute = "editor/$id"
+                    else Toast.makeText(app, R.string.share_empty, Toast.LENGTH_LONG).show()
+                }
+            intent.data == todayUri -> app.repository.scope.launch {
+                val today = LocalDate.now().toEpochDay()
+                val page = app.repository.diary.first().firstOrNull { it.diaryDay == today }
+                requestedRoute = "editor/${page?.id ?: 0}?day=$today"
+            }
+            else -> requestedRoute = intent.data?.lastPathSegment?.toLongOrNull()?.let { "editor/$it" }
+        }
     }
 
     companion object {
         /** O id vai na URI para que cada nota tenha um PendingIntent distinto. */
         fun noteUri(id: Long): Uri = Uri.parse("blocodenotas://nota/$id")
+
+        /** Página de hoje no diário. */
+        val todayUri: Uri = Uri.parse("blocodenotas://diario/hoje")
 
         /** Intent que abre o app; com [noteUri] em data, vai direto para a nota. */
         fun intent(context: Context): Intent = Intent(context, MainActivity::class.java)
@@ -71,7 +93,7 @@ class MainActivity : LockableActivity() {
 }
 
 @Composable
-private fun NotesNavigation(requestedNote: Long?, onRequestHandled: () -> Unit) {
+private fun NotesNavigation(requestedRoute: String?, onRequestHandled: () -> Unit) {
     val navController = rememberNavController()
     val menu = @Composable {
         HomeMenu(
@@ -125,9 +147,9 @@ private fun NotesNavigation(requestedNote: Long?, onRequestHandled: () -> Unit) 
         }
     }
     // Depois do NavHost, que é quem define o destino inicial.
-    LaunchedEffect(requestedNote) {
-        if (requestedNote != null) {
-            navController.navigate("editor/$requestedNote") { popUpTo("list") }
+    LaunchedEffect(requestedRoute) {
+        if (requestedRoute != null) {
+            navController.navigate(requestedRoute) { popUpTo("list") }
             onRequestHandled()
         }
     }
