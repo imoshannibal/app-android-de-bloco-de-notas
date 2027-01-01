@@ -276,14 +276,24 @@ class WritingTest {
         config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } ||
             config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == text }
 
+    /** Espera o nó aparecer: a janela e o banco respondem fora do relógio dos testes. */
+    private fun dialogNode(matches: (SemanticsNode) -> Boolean): SemanticsNode {
+        repeat(50) {
+            dialogNodes().firstOrNull(matches)?.let { return it }
+            Thread.sleep(20)
+            settle()
+        }
+        return dialogNodes().first(matches)
+    }
+
     private fun dialogClick(text: String) {
-        val node = dialogNodes().first { it.says(text) && SemanticsActions.OnClick in it.config }
+        val node = dialogNode { it.says(text) && SemanticsActions.OnClick in it.config }
         node.config[SemanticsActions.OnClick].action!!()
         settle()
     }
 
     private fun dialogType(into: String?, text: String) {
-        val node = dialogNodes().first {
+        val node = dialogNode {
             SemanticsActions.SetText in it.config && (into == null || it.config[SemanticsProperties.EditableText].text == into)
         }
         node.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
@@ -322,10 +332,12 @@ class WritingTest {
             settle()
             dialogType("urgente", "Hoje")
             dialogClick("Renomear urgente")
+            dialogNode { it.says("Apagar etiqueta Hoje") }
             assertEquals("Hoje\nTrabalho", labels())
             capture("etiquetas-editar")
             dialogClick("Apagar etiqueta Hoje")
             dialogClick("Excluir")
+            repeat(50) { if (labels() != "Trabalho") { Thread.sleep(20); settle() } }
             assertEquals("Trabalho", labels())
             dialogClick("Fechar")
             // O filtro era pela etiqueta apagada: volta a mostrar tudo.
@@ -364,6 +376,17 @@ class WritingTest {
             waitStored { it.size == 1 }
             assertEquals(1, stored().single().photoNames.size)
         }
+    }
+
+    @Test
+    fun configuracoesAbremAPoliticaDePrivacidade() = open {
+        icon("Mais opções").performClick()
+        text("Configurações").performClick()
+        text("Política de privacidade").performScrollTo().performClick()
+        rule.waitForIdle()
+        val opened = generateSequence { shadowOf(app).nextStartedActivity }.last()
+        assertEquals(Intent.ACTION_VIEW, opened.action)
+        assertEquals("imoshannibal.github.io", opened.data?.host)
     }
 
     // ---- diário

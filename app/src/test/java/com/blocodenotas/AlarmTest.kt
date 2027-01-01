@@ -140,11 +140,11 @@ class AlarmTest {
 
     @Test
     fun telaDoAlarmeParaOSom() {
-        ring("Tomar o remédio da pressão")
+        ring("Buscar o bolo da festa")
         ActivityScenario.launch(AlarmActivity::class.java).use { scenario ->
             lateinit var activity: AlarmActivity
             scenario.onActivity { activity = it }
-            waitText("Tomar o remédio da pressão")
+            waitText("Buscar o bolo da festa")
             screenshot("alarme", activity)
             rule.onNodeWithText("Parar").performClick()
             runService(shadowOf(activity).nextStartedService)

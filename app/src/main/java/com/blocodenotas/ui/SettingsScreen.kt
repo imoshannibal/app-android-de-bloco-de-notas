@@ -1,10 +1,12 @@
 package com.blocodenotas.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings as AndroidSettings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
@@ -172,6 +174,22 @@ fun SettingsScreen(onBack: () -> Unit) {
                     },
                 ) { Switch(checked = lockEnabled, onCheckedChange = null) }
             }
+            Section(stringResource(R.string.about))
+            val context = LocalContext.current
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                Setting(
+                    stringResource(R.string.privacy_policy),
+                    stringResource(R.string.privacy_policy_info),
+                    Modifier.clickable {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL)))
+                        } catch (_: ActivityNotFoundException) {
+                            // Sem navegador, ao menos o endereço aparece.
+                            Toast.makeText(context, PRIVACY_URL, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                )
+            }
         }
     }
 }
@@ -333,6 +351,8 @@ private fun AutoBackupSettings(app: NotesApp) {
         }
     }
 }
+
+private const val PRIVACY_URL = "https://imoshannibal.github.io/app-android-de-bloco-de-notas/privacidade.html"
 
 /** "primary:Documents/Notas" vira "Documents/Notas". */
 private fun folderName(uri: String): String {
